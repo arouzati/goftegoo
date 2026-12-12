@@ -1,0 +1,16 @@
+name = "goftegoo"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Secrets (set with `npx wrangler secret put NAME`, never commit them):
+#   OPENAI_API_KEY  your OpenAI key
+#   APP_CODE        a short access code so only family can use your credits
+# Optional plain vars to try other models without code changes:
+# [vars]
+# STT_MODEL = "gpt-transcribe"
+# TEXT_MODEL = "gpt-5-mini"
+# TTS_MODEL = "gpt-4o-mini-tts"

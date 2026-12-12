@@ -1,0 +1,10 @@
+{
+  "name": "goftegoo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.js",
+    "mock": "MOCK=1 node dev-server.js",
+    "deploy": "npx wrangler deploy"
+  }
+}
