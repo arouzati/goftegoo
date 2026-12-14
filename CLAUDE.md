@@ -1,0 +1,23 @@
+# Goftegoo — notes for Claude Code
+
+Persian <-> English transcribe and translate app. Owner: Amir Rouzati. He approves everything.
+
+## Rules
+1. Nothing goes live until Amir says so. Work on a branch, open a PR. Don't merge or deploy yourself.
+2. Never commit API keys. Keys live in Cloudflare secrets or the phone's Settings.
+3. Protect saved data. localStorage key `goftegoo.v1`. Change its shape only by adding a step to the end of `MIG` in `public/index.html`.
+4. Bump `CACHE` in `public/sw.js` on every published change.
+5. Plain and direct. Ask Amir one thing at a time.
+
+## Layout
+- `public/index.html` — the whole app (HTML, CSS, JS).
+- `public/sw.js`, `public/manifest.json`, icons — home-screen app.
+- `api.js` — `/api/transcribe`, `/api/translate`, `/api/speak`. Holds the OpenAI key.
+- `worker.js` + `wrangler.toml` — Cloudflare Worker entry.
+- `dev-server.js` — local server. `MOCK=1` gives fake replies.
+
+## Amir's decisions so far
+- Cloud speech by default (accuracy over privacy). Local on-device mode later.
+- Web app first, native iPhone later.
+- Personal tool first. Monetization not decided. Ask, don't assume.
+- Inspiration: the app Capy, which lacks Persian.
