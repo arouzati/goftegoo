@@ -114,7 +114,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   <div class="seg" id="fing"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <button class="done" id="close">Done</button>
   <button class="danger" id="wipe">Clear history</button>
-  <p class="fine">Prototype. Live audio goes to Soniox. Clips go to OpenAI (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
+  <p class="fine">Prototype. Live audio goes to Soniox. Clips go to Soniox (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
 </div></div>
 
 <script>
@@ -199,6 +199,7 @@ async function runText(text, hint, spoken) {
   setBusy(true, 'Translating…');
   try {
     const out = await (await api('/api/translate', { text, hint, style: S.settings.style })).json();
+    if (!out.persian && !out.english) throw new Error('Translation came back empty. Try again.');
     const entry = { id: Date.now(), t: new Date().toISOString(), mode: tab, spoken: !!spoken, heard: text, ...out };
     S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
@@ -398,23 +399,38 @@ function finishLive() {
   $('mic').classList.remove('rec'); $('mic').firstChild.textContent = '🎙'; $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
   setBusy(false);
   if (LIVE.lines.length) {
-    S.history.unshift({ id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() });
+    const entry = { id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() };
+    S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
     save();
-    setStatus('Saved to History.');
+    setStatus('Saved. Adding Finglish…');
+    addFinglish(entry);
   }
   render();
+}
+// Persian side of a live line: what was said if Persian, else the translation.
+const persianOf = (l) => (l.lang === 'fa' ? l.orig : l.tr);
+async function addFinglish(entry) {
+  try {
+    const { finglish } = await (await api('/api/finglish', { lines: entry.lines.map(persianOf) })).json();
+    entry.lines.forEach((l, i) => { if (finglish[i]) l.fing = finglish[i]; });
+    save(); setStatus('Saved to History.'); render();
+  } catch (e) { setStatus('Saved. Finglish could not be added.', true); }
 }
 function lineHTML(l, i, pending) {
   const fa = l.lang === 'fa', trFa = !fa;
   const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
   return `<div class="line ${fa ? '' : 'en'} ${pending ? 'pending' : ''}">
     <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>
+    ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
     ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && LIVE.pendT ? `<span class="pend">${esc(LIVE.pendT)}</span>` : ''}${play}</div>` : ''}
   </div>`;
 }
 function liveText(lines) {
-  return lines.map((l) => `${l.orig}\n→ ${l.tr}`).join('\n\n');
+  return lines.map((l) => {
+    const fa = persianOf(l), en = l.lang === 'fa' ? l.tr : l.orig;
+    return [fa, l.fing, en].filter(Boolean).join('\n');
+  }).join('\n\n');
 }
 async function shareText(text) {
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch { return; }
@@ -423,6 +439,7 @@ async function shareText(text) {
 
 // ---------- views ----------
 function cardHTML(h, withMeta) {
+  if (!h.persian && !h.english) return '';
   const fing = S.settings.finglish && h.finglish ? `<div class="row"><div class="lab">Finglish</div><div class="val fing">${esc(h.finglish)}</div></div>` : '';
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card">
@@ -431,12 +448,13 @@ function cardHTML(h, withMeta) {
     ${fing}
     <div class="row"><div class="lab">English</div><div class="val">${esc(h.english)}</div><button class="play" data-say="en" data-id="${h.id}">▶</button></div>
     ${h.note ? `<div class="note">${esc(h.note)}</div>` : ''}
+    <button class="share" data-share-clip="${h.id}">Share</button>
   </div>`;
 }
 function liveCardHTML(h) {
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card"><div class="meta"><span>💬 ${when}</span><span>Conversation · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
-    ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
+    ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
@@ -463,6 +481,8 @@ $('main').addEventListener('click', (e) => {
   const ln = e.target.closest('[data-line]');
   if (ln) { const l = LIVE.lines[+ln.dataset.line]; if (l) speak(l.tr, ln.dataset.lang); return; }
   if (e.target.closest('[data-share-live]')) { shareText(liveText(LIVE.lines)); return; }
+  const sc = e.target.closest('[data-share-clip]');
+  if (sc) { const h = S.history.find((x) => String(x.id) === sc.dataset.shareClip); if (h) shareText([h.persian, h.finglish, h.english, h.note].filter(Boolean).join('\n')); return; }
   const sh = e.target.closest('[data-share]');
   if (sh) { const h = S.history.find((x) => String(x.id) === sh.dataset.share); if (h) shareText(liveText(h.lines)); return; }
   const p = e.target.closest('[data-say]');

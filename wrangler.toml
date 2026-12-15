@@ -8,13 +8,16 @@ directory = "./public"
 binding = "ASSETS"
 
 # Secrets (set with `npx wrangler secret put NAME`, never commit them):
-#   OPENAI_API_KEY     OpenAI: listening to clips, reading lines out loud
-#   ANTHROPIC_API_KEY  Claude: translation
-#   SONIOX_API_KEY     Soniox: live conversation
+#   SONIOX_API_KEY     Soniox: listening (live + clips) and read-aloud
+#   ANTHROPIC_API_KEY  Claude: translating clips
 #   APP_CODE           a short access code so only family can use your credits
 # Optional plain vars to try other models without code changes:
 # [vars]
-# STT_MODEL = "gpt-transcribe"
+# STT_MODEL = "stt-async-v6"
 # TEXT_MODEL = "claude-opus-5-5"   # or "claude-sonnet-5-5" to spend less
 # LIVE_MODEL = "stt-rt-v6"
-# TTS_MODEL = "gpt-4o-mini-tts"
+# TTS_MODEL = "tts-rt-v2"
+# TTS_VOICE = "Adrian"
+
+# Worker Previews: Cloudflare builds a preview for each PR with `wrangler preview`, which needs this block. It can stay empty.
+[previews]
