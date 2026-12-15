@@ -75,6 +75,24 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 #main.zir .line .o{font-size:17px;color:var(--dim)}
 #main.zir .line .tr{font-size:26px;line-height:1.45;color:#fff}
 #main.zir .line .tr.fa{font-size:28px}
+.snd{font-size:15px;color:#9fd8d8;direction:rtl;text-align:right;margin-top:3px}
+.star{background:none;border:0;color:var(--dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
+.star.on{color:var(--gold)}
+.line{position:relative}
+.line > .star{position:absolute;top:6px;left:6px}
+.line.en > .star{left:auto;right:6px}
+.fc{background:var(--card);border-radius:16px;padding:22px 18px;margin:6px 0 14px;text-align:center;min-height:180px}
+.fc .q{font-size:24px;line-height:1.5}
+.fc .q.fa{font-size:28px;direction:rtl}
+.fc .a{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.fc .a .fa{text-align:center;font-size:24px}
+.fc .sub{color:var(--dim);font-size:15px;margin-top:6px}
+.fc .snd{text-align:center;font-size:17px}
+.fbtns{display:flex;gap:10px}
+.fbtns button{flex:1;border:0;border-radius:12px;padding:14px;font-size:16px;cursor:pointer;background:var(--line);color:var(--txt)}
+.fbtns .good{background:var(--acc2);color:#fff}
+.dir{margin-bottom:10px}
+.saved .row{align-items:center}
 .line .tr .play{width:28px;height:28px;font-size:11px;margin-left:6px;vertical-align:middle}
 .line.pending .o,.line .pend{color:var(--dim)}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
@@ -90,6 +108,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 <nav>
   <button data-tab="live" class="on">Live</button>
   <button data-tab="translate">Clips</button>
+  <button data-tab="learn">Learn</button>
   <button data-tab="history">History</button>
 </nav>
 <main id="main"></main>
@@ -116,6 +135,8 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   <div class="seg" id="style"><button data-v="colloquial">Everyday Tehrani</button><button data-v="formal">Formal</button></div>
   <label>Show Finglish</label>
   <div class="seg" id="fing"><button data-v="1">On</button><button data-v="0">Off</button></div>
+  <label>Show how English sounds, in Persian letters (تلفظ)</label>
+  <div class="seg" id="snd"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <button class="done" id="close">Done</button>
   <button class="danger" id="wipe">Clear history</button>
   <p class="fine">Prototype. Live audio goes to Soniox. Clips go to Soniox (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
@@ -126,8 +147,10 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 // ---------- storage ----------
 // Data lives in localStorage under KEY. Change its shape only by adding a step to MIG.
 const KEY = 'goftegoo.v1';
-const MIG = [ /* (s) => { ...; return s; }  // ver 1 -> 2 */ ];
-const blank = () => ({ ver: 1, settings: { code: '', style: 'colloquial', finglish: true }, history: [] });
+const MIG = [
+  (s) => { s.cards = []; return s; }, // ver 1 -> 2: saved lines to learn (flashcards)
+];
+const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa' }, history: [], cards: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -136,6 +159,7 @@ function load() {
   s.ver = MIG.length + 1;
   s.settings = Object.assign(blank().settings, s.settings || {});
   s.history = Array.isArray(s.history) ? s.history : [];
+  s.cards = Array.isArray(s.cards) ? s.cards : [];
   return s;
 }
 let S = load();
@@ -441,31 +465,103 @@ function finishLive() {
 }
 // Persian side of a live line: what was said if Persian, else the translation.
 const persianOf = (l) => (l.lang === 'fa' ? l.orig : l.tr);
+const englishOf = (l) => (l.lang === 'fa' ? l.tr : l.orig);
 async function addFinglish(entry) {
   try {
-    const { finglish } = await (await api('/api/finglish', { lines: entry.lines.map(persianOf) })).json();
-    entry.lines.forEach((l, i) => { if (finglish[i]) l.fing = finglish[i]; });
+    const { finglish, sounds = [] } = await (await api('/api/finglish', { lines: entry.lines.map(persianOf), english: entry.lines.map(englishOf) })).json();
+    entry.lines.forEach((l, i) => { if (finglish[i]) l.fing = finglish[i]; if (sounds[i]) l.snd = sounds[i]; });
     save(); setStatus('Saved to History.'); render();
   } catch (e) { setStatus('Saved. Finglish could not be added.', true); }
 }
 function lineHTML(l, i, pending) {
   const fa = l.lang === 'fa', trFa = !fa;
+  const snd = l.snd && S.settings.sounds ? `<div class="snd" lang="fa">${esc(l.snd)}</div>` : '';
+  const star = !pending && i >= 0 && !LIVE.ws ? starHTML(liveCard(l), `data-learn-line="${i}"`) : '';
   const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
-  return `<div class="line ${fa ? '' : 'en'} ${pending ? 'pending' : ''}">
-    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>
+  return `<div class="line ${fa ? '' : 'en'} ${pending ? 'pending' : ''}">${star}
+    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>${fa ? '' : snd}
     ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
-    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && LIVE.pendT ? `<span class="pend">${esc(LIVE.pendT)}</span>` : ''}${play}</div>` : ''}
+    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && LIVE.pendT ? `<span class="pend">${esc(LIVE.pendT)}</span>` : ''}${play}</div>` : ''}${fa ? snd : ''}
   </div>`;
 }
 function liveText(lines) {
   return lines.map((l) => {
-    const fa = persianOf(l), en = l.lang === 'fa' ? l.tr : l.orig;
-    return [fa, l.fing, en].filter(Boolean).join('\n');
+    return [persianOf(l), l.fing, englishOf(l), S.settings.sounds && l.snd].filter(Boolean).join('\n');
   }).join('\n\n');
 }
 async function shareText(text) {
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch { return; }
   try { await navigator.clipboard.writeText(text); setStatus('Copied.'); } catch { setStatus('Could not share.', true); }
+}
+
+// ---------- learn: saved lines as flashcards ----------
+// A card holds both sides of one line. Review spacing is a simple Leitner box: right answers wait longer.
+const DAY = 864e5, BOX_WAIT = [0, 1, 3, 7, 16, 35].map((d) => d * DAY);
+const liveCard = (l) => ({ fa: persianOf(l), fing: l.fing || '', en: englishOf(l), snd: l.snd || '', note: '' });
+const clipCard = (h) => ({ fa: h.persian, fing: h.finglish || '', en: h.english, snd: h.english_sound || '', note: h.note || '' });
+const cardKey = (c) => (c.fa || '').trim() + '|' + (c.en || '').trim();
+const findCard = (c) => S.cards.find((x) => cardKey(x) === cardKey(c));
+function starHTML(c, attr, labeled) {
+  if (!c.fa && !c.en) return '';
+  const on = !!findCard(c);
+  return `<button class="star ${on ? 'on' : ''}" ${attr} aria-label="${on ? 'Saved to Learn' : 'Save to Learn'}">${on ? '★' : '☆'}${labeled ? `<small style="font-size:13px;margin-left:4px">${on ? 'Saved' : 'Learn'}</small>` : ''}</button>`;
+}
+function toggleCard(c) {
+  const have = findCard(c);
+  if (have) { S.cards = S.cards.filter((x) => x !== have); setStatus('Removed from Learn.'); }
+  else { S.cards.unshift({ id: Date.now(), t: new Date().toISOString(), ...c, box: 0, due: Date.now() }); setStatus('Saved to Learn.'); }
+  save(); render();
+}
+let reveal = false;
+const dueCards = () => S.cards.filter((c) => (c.due || 0) <= Date.now()).sort((a, b) => (a.due || 0) - (b.due || 0));
+function learnHTML() {
+  if (!S.cards.length) return `<div class="empty"><b>Nothing saved yet</b>Tap ☆ on any line in Live, Clips or History to save it here. Then practise it as a flashcard, with Finglish, the sound in Persian letters, and read-aloud.</div>`;
+  const toFa = S.settings.learn !== 'en'; // learning Persian: see English, recall Persian
+  const dir = `<div class="seg dir" id="learnDir"><button data-v="fa" class="${toFa ? 'on' : ''}">I'm learning Persian</button><button data-v="en" class="${toFa ? '' : 'on'}">دارم انگلیسی یاد می‌گیرم</button></div>`;
+  const due = dueCards(), c = due[0];
+  let card;
+  if (!c) {
+    const next = Math.min(...S.cards.map((x) => x.due || 0));
+    card = `<div class="fc"><div class="q" style="font-size:20px">All done for now 🎉</div><div class="sub">Next card ${new Date(next).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div></div>`;
+  } else {
+    const faSide = `<div class="fa" lang="fa">${esc(c.fa)}</div>${c.fing && S.settings.finglish ? `<div class="sub">${esc(c.fing)}</div>` : ''}`;
+    const enSide = `<div style="font-size:22px">${esc(c.en)}</div>${c.snd && S.settings.sounds ? `<div class="snd">${esc(c.snd)}</div>` : ''}`;
+    const q = toFa ? `<div class="q">${esc(c.en)}</div>` : `<div class="q fa" lang="fa">${esc(c.fa)}</div>`;
+    const a = toFa ? faSide : enSide;
+    const say = toFa ? 'fa' : 'en';
+    card = `<div class="fine" style="text-align:center">${due.length} to review</div>
+      <div class="fc" data-flip="1">${q}
+        ${reveal ? `<div class="a">${a} <button class="play" data-learn-say="${say}" style="margin-top:10px">▶</button>${c.note ? `<div class="note" style="text-align:left">${esc(c.note)}</div>` : ''}</div>` : `<div class="sub" style="margin-top:22px">Say it out loud, then tap to check</div>`}
+      </div>
+      ${reveal ? `<div class="fbtns"><button data-grade="0">Again</button><button class="good" data-grade="1">Got it</button></div>` : ''}`;
+  }
+  const list = S.cards.map((x) => `<div class="row"><div class="val"><div class="fa" lang="fa" style="font-size:17px">${esc(x.fa)}</div><div style="font-size:14px;color:var(--dim)">${esc(x.en)}</div></div><span class="x" data-uncard="${x.id}" style="cursor:pointer;color:var(--dim)">✕</span></div>`).join('');
+  return dir + card + `<div class="card saved"><div class="meta"><span>Saved lines · ${S.cards.length}</span></div>${list}</div>`;
+}
+function learnClick(e) {
+  const t = e.target;
+  const ll = t.closest('[data-learn-line]');
+  if (ll) { const l = LIVE.lines[+ll.dataset.learnLine]; if (l) toggleCard(liveCard(l)); return true; }
+  const lc = t.closest('[data-learn-clip]');
+  if (lc) { const h = S.history.find((x) => String(x.id) === lc.dataset.learnClip); if (h) toggleCard(clipCard(h)); return true; }
+  const lh = t.closest('[data-learn-hist]');
+  if (lh) { const [id, i] = lh.dataset.learnHist.split(':'); const h = S.history.find((x) => String(x.id) === id); if (h && h.lines[+i]) toggleCard(liveCard(h.lines[+i])); return true; }
+  if (tab !== 'learn') return false;
+  const d = t.closest('#learnDir button');
+  if (d) { S.settings.learn = d.dataset.v; reveal = false; save(); render(); return true; }
+  const c = dueCards()[0];
+  const say = t.closest('[data-learn-say]');
+  if (say) { if (c) speak(say.dataset.learnSay === 'fa' ? c.fa : c.en, say.dataset.learnSay); return true; }
+  const g = t.closest('[data-grade]');
+  if (g && c) {
+    c.box = g.dataset.grade === '1' ? Math.min((c.box || 0) + 1, BOX_WAIT.length - 1) : 0;
+    c.due = Date.now() + (c.box ? BOX_WAIT[c.box] : 60e3); // "Again" comes back in a minute
+    reveal = false; save(); render(); return true;
+  }
+  const u = t.closest('[data-uncard]');
+  if (u) { S.cards = S.cards.filter((x) => String(x.id) !== u.dataset.uncard); save(); render(); return true; }
+  if (t.closest('[data-flip]') && c && !reveal) { reveal = true; render(); return true; }
+  return false;
 }
 
 // ---------- views ----------
@@ -478,14 +574,15 @@ function cardHTML(h, withMeta) {
     <div class="row"><div class="lab">Persian</div><div class="val fa" lang="fa">${esc(h.persian)}</div><button class="play" data-say="fa" data-id="${h.id}">▶</button></div>
     ${fing}
     <div class="row"><div class="lab">English</div><div class="val">${esc(h.english)}</div><button class="play" data-say="en" data-id="${h.id}">▶</button></div>
+    ${S.settings.sounds && h.english_sound ? `<div class="row"><div class="lab">Sounds</div><div class="val snd" lang="fa">${esc(h.english_sound)}</div></div>` : ''}
     ${h.note ? `<div class="note">${esc(h.note)}</div>` : ''}
-    <button class="share" data-share-clip="${h.id}">Share</button>
+    <div style="display:flex;gap:8px;align-items:center"><button class="share" data-share-clip="${h.id}">Share</button>${starHTML(clipCard(h), `data-learn-clip="${h.id}"`, true)}</div>
   </div>`;
 }
 function liveCardHTML(h) {
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card"><div class="meta"><span>${h.zir ? '📺' : '💬'} ${when}</span><span>${h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
-    ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
+    ${h.lines.map((l, i) => `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
@@ -504,16 +601,19 @@ function render() {
     m.innerHTML = lines.length ? lines.join('') + (!LIVE.ws ? `<button class="share" data-share-live="1">Share as text</button>` : '')
       : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.${CAN_ZIR ? '<br><br><b style="font-size:15px;margin:0">📺 Zirnevis (زیرنویس)</b>Watching something in Chrome? Tap 📺, pick the tab, and turn on “Also share tab audio”. You get big live subtitles.' : ''}</div>`;
     m.scrollTop = m.scrollHeight;
+  } else if (tab === 'learn') {
+    m.innerHTML = learnHTML();
   } else {
     m.innerHTML = H.length ? H.map((h) => h.kind === 'live' ? liveCardHTML(h) : cardHTML(h, true)).join('') : `<div class="empty"><b>No history yet</b>Everything you translate is kept here, on this phone only.</div>`;
   }
 }
 $('main').addEventListener('click', (e) => {
+  if (learnClick(e)) return;
   const ln = e.target.closest('[data-line]');
   if (ln) { const l = LIVE.lines[+ln.dataset.line]; if (l) speak(l.tr, ln.dataset.lang); return; }
   if (e.target.closest('[data-share-live]')) { shareText(liveText(LIVE.lines)); return; }
   const sc = e.target.closest('[data-share-clip]');
-  if (sc) { const h = S.history.find((x) => String(x.id) === sc.dataset.shareClip); if (h) shareText([h.persian, h.finglish, h.english, h.note].filter(Boolean).join('\n')); return; }
+  if (sc) { const h = S.history.find((x) => String(x.id) === sc.dataset.shareClip); if (h) shareText([h.persian, h.finglish, h.english, S.settings.sounds && h.english_sound, h.note].filter(Boolean).join('\n')); return; }
   const sh = e.target.closest('[data-share]');
   if (sh) { const h = S.history.find((x) => String(x.id) === sh.dataset.share); if (h) shareText(liveText(h.lines)); return; }
   const p = e.target.closest('[data-say]');
@@ -531,7 +631,7 @@ document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   paintTab();
 });
 function paintTab() {
-  $('foot').style.display = tab === 'history' ? 'none' : '';
+  $('foot').style.display = tab === 'history' || tab === 'learn' ? 'none' : '';
   const live = tab === 'live';
   $('inrow').style.display = live ? 'none' : '';
   $('stopAudio').style.visibility = live ? 'hidden' : '';
@@ -558,6 +658,7 @@ $('wipe').onclick = (e) => {
 };
 seg('style', () => S.settings.style, (v) => S.settings.style = v);
 seg('fing', () => S.settings.finglish ? '1' : '0', (v) => S.settings.finglish = v === '1');
+seg('snd', () => S.settings.sounds ? '1' : '0', (v) => S.settings.sounds = v === '1');
 
 paintTab();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
