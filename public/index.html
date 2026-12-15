@@ -72,6 +72,9 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .line .o.fa{font-size:21px}
 .line .tr{font-size:15px;color:#c9cdd3;margin-top:4px;border-top:1px solid #ffffff14;padding-top:4px}
 .line .tr.fa{font-size:17px}
+#main.zir .line .o{font-size:17px;color:var(--dim)}
+#main.zir .line .tr{font-size:26px;line-height:1.45;color:#fff}
+#main.zir .line .tr.fa{font-size:28px}
 .line .tr .play{width:28px;height:28px;font-size:11px;margin-left:6px;vertical-align:middle}
 .line.pending .o,.line .pend{color:var(--dim)}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
@@ -97,6 +100,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   </div>
   <div class="mics">
     <button class="side" id="upload" aria-label="Translate an audio file">📎</button>
+    <button class="side" id="zir" aria-label="Zirnevis: live subtitles for a browser tab" title="Zirnevis (زیرنویس): live subtitles for a Chrome tab">📺</button>
     <button class="mic" id="mic" aria-label="Record">🎙<small id="micLab">Tap to talk</small></button>
     <button class="side" id="stopAudio" aria-label="Stop audio">■</button>
   </div>
@@ -256,6 +260,10 @@ $('mic').onclick = () => {
   startRec();
 };
 $('upload').onclick = () => $('file').click();
+$('zir').onclick = () => {
+  if (LIVE.ws) { if (LIVE.zir) stopLive(); return; }
+  startLive(true);
+};
 $('file').onchange = (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -273,10 +281,12 @@ $('txt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftK
 // The phone asks our server for a one-use Soniox key, then streams raw 16-bit mic audio straight to Soniox.
 // Soniox sends back words as they are recognised, plus their translation (Persian <-> English).
 const SONIOX_URL = 'wss://stt-rt.soniox.com/transcribe-websocket';
-const LIVE = { ws: null, ctx: null, stream: null, node: null, lines: [], open: null, pendO: '', pendT: '', pendLang: '', timer: null, started: 0, buf: [], bufLen: 0 };
+// Zirnevis (زیرنویس): on a computer, Live listens to a browser tab's sound instead of the mic.
+const CAN_ZIR = !!navigator.mediaDevices?.getDisplayMedia && !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+const LIVE = { zir: false, ws: null, ctx: null, stream: null, node: null, lines: [], open: null, pendO: '', pendT: '', pendLang: '', timer: null, started: 0, buf: [], bufLen: 0 };
 const PCM_WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c){const b=new Int16Array(c.length);for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));b[k]=v<0?v*32768:v*32767;}this.port.postMessage(b.buffer,[b.buffer]);}return true;}}registerProcessor('pcm16',P);`;
 
-async function startLive() {
+async function startLive(zir = false) {
   if (busy) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) { setStatus('This browser cannot do live mode. Try Safari on iPhone.', true); return; }
   setBusy(true, 'Connecting…');
@@ -284,7 +294,8 @@ async function startLive() {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     LIVE.ctx = new AC();                       // created inside the tap so iOS lets it run
-    LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    LIVE.zir = zir;
+    LIVE.stream = zir ? await tabAudio() : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
     const { api_key, model } = await (await api('/api/live-key', {})).json();
     Object.assign(LIVE, { lines: [], open: null, pendO: '', pendT: '', pendLang: '', buf: [], bufLen: 0 });
     const ws = new WebSocket(SONIOX_URL, ['soniox-api-key', api_key]);
@@ -298,7 +309,8 @@ async function startLive() {
         client_reference_id: 'goftegoo-live',
       }));
       await startPcm();
-      setBusy(false, 'Listening… tap ■ to stop');
+      setBusy(false, zir ? 'Zirnevis on. Subtitles for the shared tab. Tap ■ to stop' : 'Listening… tap ■ to stop');
+      $('main').classList.toggle('zir', zir);
       $('mic').classList.add('rec'); $('mic').firstChild.textContent = '■';
       LIVE.started = Date.now();
       LIVE.timer = setInterval(() => {
@@ -315,9 +327,26 @@ async function startLive() {
     ws.onerror = () => setStatus('Live connection problem.', true);
     ws.onclose = () => finishLive();
   } catch (e) {
-    cleanupAudio(); LIVE.ws = null;
-    setBusy(false); setStatus(e.message || 'Microphone blocked. Allow it in Settings > Safari > Microphone.', true);
+    cleanupAudio(); LIVE.ws = null; LIVE.zir = false;
+    setBusy(false);
+    if (zir && e.name === 'NotAllowedError') setStatus('Sharing cancelled.');
+    else setStatus(e.message || 'Microphone blocked. Allow it in Settings > Safari > Microphone.', true);
   }
+}
+// Ask the browser to share a tab, and keep only its sound. Works in Chrome and Edge, not Safari.
+async function tabAudio() {
+  const s = await navigator.mediaDevices.getDisplayMedia({
+    video: true, // browsers require video to share a tab; we never look at it
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+    systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include', preferCurrentTab: false,
+  });
+  const a = s.getAudioTracks()[0];
+  if (!a) {
+    s.getTracks().forEach((t) => t.stop());
+    throw new Error('No sound was shared. In Chrome, pick a tab and turn on "Also share tab audio".');
+  }
+  a.addEventListener('ended', () => { if (LIVE.ws) stopLive(); }); // "Stop sharing" in the browser bar
+  return s;
 }
 async function startPcm() {
   const ctx = LIVE.ctx;
@@ -398,8 +427,10 @@ function finishLive() {
   LIVE.ws = null; LIVE.pendO = LIVE.pendT = '';
   $('mic').classList.remove('rec'); $('mic').firstChild.textContent = '🎙'; $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
   setBusy(false);
+  const zir = LIVE.zir; LIVE.zir = false; $('main').classList.remove('zir');
   if (LIVE.lines.length) {
     const entry = { id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() };
+    if (zir) entry.zir = true;
     S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
     save();
@@ -453,7 +484,7 @@ function cardHTML(h, withMeta) {
 }
 function liveCardHTML(h) {
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `<div class="card"><div class="meta"><span>💬 ${when}</span><span>Conversation · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
+  return `<div class="card"><div class="meta"><span>${h.zir ? '📺' : '💬'} ${when}</span><span>${h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
     ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
@@ -471,7 +502,7 @@ function render() {
       lines.push(lineHTML({ lang: lang === 'en' ? 'en' : 'fa', orig: ((o && o.orig) || '') + LIVE.pendO, tr: (o && o.tr) || '' }, -1, true));
     }
     m.innerHTML = lines.length ? lines.join('') + (!LIVE.ws ? `<button class="share" data-share-live="1">Share as text</button>` : '')
-      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.</div>`;
+      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.${CAN_ZIR ? '<br><br><b style="font-size:15px;margin:0">📺 Zirnevis (زیرنویس)</b>Watching something in Chrome? Tap 📺, pick the tab, and turn on “Also share tab audio”. You get big live subtitles.' : ''}</div>`;
     m.scrollTop = m.scrollHeight;
   } else {
     m.innerHTML = H.length ? H.map((h) => h.kind === 'live' ? liveCardHTML(h) : cardHTML(h, true)).join('') : `<div class="empty"><b>No history yet</b>Everything you translate is kept here, on this phone only.</div>`;
@@ -503,7 +534,10 @@ function paintTab() {
   $('foot').style.display = tab === 'history' ? 'none' : '';
   const live = tab === 'live';
   $('inrow').style.display = live ? 'none' : '';
-  $('upload').style.visibility = $('stopAudio').style.visibility = live ? 'hidden' : '';
+  $('stopAudio').style.visibility = live ? 'hidden' : '';
+  $('upload').style.display = live && CAN_ZIR ? 'none' : '';
+  $('upload').style.visibility = live ? 'hidden' : '';
+  $('zir').style.display = live && CAN_ZIR ? '' : 'none';
   if (!LIVE.ws && !rec) $('micLab').textContent = live ? 'Tap to start' : 'Tap to talk';
   render();
 }
