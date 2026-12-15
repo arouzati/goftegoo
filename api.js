@@ -18,13 +18,14 @@ export async function handleApi(request, env) {
   if (env.APP_CODE && request.headers.get('x-app-code') !== env.APP_CODE) {
     return json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
   }
-  const need = { '/api/transcribe': 'SONIOX_API_KEY', '/api/speak': 'SONIOX_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
+  const need = { '/api/transcribe': 'SONIOX_API_KEY', '/api/speak': 'SONIOX_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/finglish': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
   if (!need) return json({ error: 'not_found' }, 404);
   if (!env.MOCK && !env[need]) return json({ error: 'no_key', message: `Server is missing ${need}.` }, 500);
   try {
     if (path === '/api/transcribe') return await transcribe(request, env);
     if (path === '/api/translate') return await translate(request, env);
     if (path === '/api/speak') return await speak(request, env);
+    if (path === '/api/finglish') return await finglish(request, env);
     return await liveKey(env);
   } catch (e) {
     return json({ error: 'server', message: String(e && e.message || e) }, 502);
@@ -159,6 +160,31 @@ const TRANSLATION_SCHEMA = {
   required: ['source', 'persian', 'finglish', 'english', 'note'],
   additionalProperties: false,
 };
+
+// ---------- Finglish for a finished live conversation ----------
+async function finglish(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 300).map((l) => String(l || '').slice(0, 1000));
+  if (!lines.length) return json({ finglish: [] });
+  if (env.MOCK) return json({ finglish: lines.map((l) => (hasPersianScript(l) ? 'finglish: ' + l.length + ' chars' : '')) });
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const msg = await client.beta.messages.create({
+    model: env.TEXT_MODEL || 'claude-opus-5-5',
+    max_tokens: 16000,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: {
+      type: 'object', properties: { finglish: { type: 'array', items: { type: 'string' } } }, required: ['finglish'], additionalProperties: false,
+    } } },
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system: 'You write Finglish: Persian in Latin letters the way Iranians actually text it (e.g. "salam, khoobi? che khabar?"), not academic transliteration. You get a numbered list of Persian lines from a spoken conversation. Return "finglish" with exactly one entry per input line, in the same order. Keep the speaker\'s own colloquial words. If a line is empty or not Persian, return "" for it.',
+    messages: [{ role: 'user', content: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }],
+  });
+  if (msg.stop_reason === 'refusal') return json({ error: 'refused', message: 'Could not add Finglish.' }, 422);
+  let out = {};
+  try { out = JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('') || '{}'); } catch {}
+  const f = Array.isArray(out.finglish) ? out.finglish : [];
+  return json({ finglish: lines.map((_, i) => String(f[i] || '')) });
+}
 
 // ---------- live conversation: short-lived Soniox key ----------
 async function liveKey(env) {

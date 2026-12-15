@@ -399,23 +399,38 @@ function finishLive() {
   $('mic').classList.remove('rec'); $('mic').firstChild.textContent = '🎙'; $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
   setBusy(false);
   if (LIVE.lines.length) {
-    S.history.unshift({ id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() });
+    const entry = { id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() };
+    S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
     save();
-    setStatus('Saved to History.');
+    setStatus('Saved. Adding Finglish…');
+    addFinglish(entry);
   }
   render();
+}
+// Persian side of a live line: what was said if Persian, else the translation.
+const persianOf = (l) => (l.lang === 'fa' ? l.orig : l.tr);
+async function addFinglish(entry) {
+  try {
+    const { finglish } = await (await api('/api/finglish', { lines: entry.lines.map(persianOf) })).json();
+    entry.lines.forEach((l, i) => { if (finglish[i]) l.fing = finglish[i]; });
+    save(); setStatus('Saved to History.'); render();
+  } catch (e) { setStatus('Saved. Finglish could not be added.', true); }
 }
 function lineHTML(l, i, pending) {
   const fa = l.lang === 'fa', trFa = !fa;
   const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
   return `<div class="line ${fa ? '' : 'en'} ${pending ? 'pending' : ''}">
     <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>
+    ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
     ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && LIVE.pendT ? `<span class="pend">${esc(LIVE.pendT)}</span>` : ''}${play}</div>` : ''}
   </div>`;
 }
 function liveText(lines) {
-  return lines.map((l) => `${l.orig}\n→ ${l.tr}`).join('\n\n');
+  return lines.map((l) => {
+    const fa = persianOf(l), en = l.lang === 'fa' ? l.tr : l.orig;
+    return [fa, l.fing, en].filter(Boolean).join('\n');
+  }).join('\n\n');
 }
 async function shareText(text) {
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch { return; }
@@ -439,7 +454,7 @@ function cardHTML(h, withMeta) {
 function liveCardHTML(h) {
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card"><div class="meta"><span>💬 ${when}</span><span>Conversation · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
-    ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
+    ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
