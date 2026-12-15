@@ -1,5 +1,5 @@
 // Local dev server: same app and API as the Worker, no Cloudflare needed.
-//   OPENAI_API_KEY=sk-... node dev-server.js      (real API)
+//   SONIOX_API_KEY=... ANTHROPIC_API_KEY=... node dev-server.js   (real API)
 //   MOCK=1 node dev-server.js                     (fake replies, free)
 // Open http://localhost:8787
 import http from 'node:http';
@@ -10,7 +10,7 @@ import { handleApi } from './api.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
-const env = { OPENAI_API_KEY: process.env.OPENAI_API_KEY, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, SONIOX_API_KEY: process.env.SONIOX_API_KEY, LIVE_MODEL: process.env.LIVE_MODEL, APP_CODE: process.env.APP_CODE, MOCK: process.env.MOCK, STT_MODEL: process.env.STT_MODEL, TEXT_MODEL: process.env.TEXT_MODEL, TTS_MODEL: process.env.TTS_MODEL };
+const env = { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, SONIOX_API_KEY: process.env.SONIOX_API_KEY, LIVE_MODEL: process.env.LIVE_MODEL, APP_CODE: process.env.APP_CODE, MOCK: process.env.MOCK, STT_MODEL: process.env.STT_MODEL, TEXT_MODEL: process.env.TEXT_MODEL, TTS_MODEL: process.env.TTS_MODEL, TTS_VOICE: process.env.TTS_VOICE };
 const port = Number(process.env.PORT || 8787);
 
 http.createServer(async (req, res) => {

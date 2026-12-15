@@ -114,7 +114,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   <div class="seg" id="fing"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <button class="done" id="close">Done</button>
   <button class="danger" id="wipe">Clear history</button>
-  <p class="fine">Prototype. Live audio goes to Soniox. Clips go to OpenAI (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
+  <p class="fine">Prototype. Live audio goes to Soniox. Clips go to Soniox (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
 </div></div>
 
 <script>
@@ -199,6 +199,7 @@ async function runText(text, hint, spoken) {
   setBusy(true, 'Translating…');
   try {
     const out = await (await api('/api/translate', { text, hint, style: S.settings.style })).json();
+    if (!out.persian && !out.english) throw new Error('Translation came back empty. Try again.');
     const entry = { id: Date.now(), t: new Date().toISOString(), mode: tab, spoken: !!spoken, heard: text, ...out };
     S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
@@ -423,6 +424,7 @@ async function shareText(text) {
 
 // ---------- views ----------
 function cardHTML(h, withMeta) {
+  if (!h.persian && !h.english) return '';
   const fing = S.settings.finglish && h.finglish ? `<div class="row"><div class="lab">Finglish</div><div class="val fing">${esc(h.finglish)}</div></div>` : '';
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card">

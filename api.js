@@ -1,12 +1,10 @@
 // Goftegoo server API. Runs inside a Cloudflare Worker (worker.js) and the local dev server (dev-server.js).
 // It holds every API key, so no key ever reaches the phone.
-//   OpenAI    -> speech to text for clips, and read-aloud
-//   Claude    -> translation (Persian script, Finglish, English, cultural note)
-//   Soniox    -> live two-way conversation; the phone gets a short-lived key from /api/live-key
+//   Soniox    -> listening (live and clips) and read-aloud; live mode gets a short-lived key from /api/live-key
+//   Claude    -> translation of clips (Persian script, Finglish, English, cultural note)
 import Anthropic from '@anthropic-ai/sdk';
 
-const OPENAI = 'https://api.openai.com/v1';
-const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // ~10 min of compressed speech; OpenAI's own cap is 25 MB
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // ~10 min of compressed speech
 const MAX_TEXT = 4000;
 
 const json = (obj, status = 200) =>
@@ -20,7 +18,7 @@ export async function handleApi(request, env) {
   if (env.APP_CODE && request.headers.get('x-app-code') !== env.APP_CODE) {
     return json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
   }
-  const need = { '/api/transcribe': 'OPENAI_API_KEY', '/api/speak': 'OPENAI_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
+  const need = { '/api/transcribe': 'SONIOX_API_KEY', '/api/speak': 'SONIOX_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
   if (!need) return json({ error: 'not_found' }, 404);
   if (!env.MOCK && !env[need]) return json({ error: 'no_key', message: `Server is missing ${need}.` }, 500);
   try {
@@ -41,26 +39,59 @@ async function transcribe(request, env) {
   if (file.size > MAX_AUDIO_BYTES) return json({ error: 'too_big', message: 'Audio is too long. Keep it under about 10 minutes.' }, 413);
   if (env.MOCK) return json({ text: 'سلام عزیزم، خوبی؟ چه خبر؟ دلم برات تنگ شده.', lang: 'fa' });
 
-  // WhatsApp voice notes arrive as .opus; OpenAI accepts the same audio as .ogg.
+  // WhatsApp voice notes arrive as .opus; Soniox reads the same audio as .ogg.
   let name = file.name || 'audio.webm';
   if (/\.opus$/i.test(name)) name = name.replace(/\.opus$/i, '.ogg');
 
-  const build = (withLangs) => {
-    const f = new FormData();
-    f.append('file', file, name);
-    f.append('model', env.STT_MODEL || 'gpt-transcribe');
-    f.append('prompt', 'Casual conversation in Iranian Persian (Tehrani colloquial) and/or English. Speakers often mix English words into Persian. Write Persian in Persian script.');
-    if (withLangs) { f.append('languages[]', 'fa'); f.append('languages[]', 'en'); }
-    return f;
-  };
-  let r = await openai(env, '/audio/transcriptions', build(true));
-  if (r.status === 400) r = await openai(env, '/audio/transcriptions', build(false)); // in case language hints are refused
+  // Soniox file transcription: upload, start, wait, read, then delete both so nothing is kept.
+  const up = new FormData();
+  up.append('file', file, name);
+  const fileRes = await soniox(env, '/v1/files', { method: 'POST', body: up });
+  if (!fileRes.ok) return json({ error: 'stt_failed', message: fileRes.error }, 502);
+  const fileId = fileRes.data.id;
+  let trId = null;
+  try {
+    const tr = await soniox(env, '/v1/transcriptions', { method: 'POST', json: {
+      model: env.STT_MODEL || 'stt-async-v6',
+      file_id: fileId,
+      language_hints: ['fa', 'en'],
+      enable_language_identification: true,
+      client_reference_id: 'goftegoo-clip',
+    } });
+    if (!tr.ok) return json({ error: 'stt_failed', message: tr.error }, 502);
+    trId = tr.data.id;
+    const deadline = Date.now() + 120000;
+    for (;;) {
+      const st = await soniox(env, `/v1/transcriptions/${trId}`);
+      if (!st.ok) return json({ error: 'stt_failed', message: st.error }, 502);
+      if (st.data.status === 'completed') break;
+      if (st.data.status === 'error') return json({ error: 'stt_failed', message: st.data.error_message || 'Transcription failed.' }, 502);
+      if (Date.now() > deadline) return json({ error: 'stt_timeout', message: 'Transcription took too long. Try a shorter clip.' }, 504);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    const tx = await soniox(env, `/v1/transcriptions/${trId}/transcript`);
+    if (!tx.ok) return json({ error: 'stt_failed', message: tx.error }, 502);
+    const tokens = tx.data.tokens || [];
+    const text = (tx.data.text || tokens.map((t) => t.text).join('')).trim();
+    // Language of the clip = the language most of its words are in.
+    const count = {};
+    for (const t of tokens) if (t.language) count[t.language] = (count[t.language] || 0) + t.text.length;
+    const top = Object.entries(count).sort((x, y) => y[1] - x[1])[0]?.[0];
+    const lang = top === 'fa' || (!top && hasPersianScript(text)) ? 'fa' : 'en';
+    return json({ text, lang });
+  } finally {
+    if (trId) await soniox(env, `/v1/transcriptions/${trId}`, { method: 'DELETE' }).catch(() => {});
+    await soniox(env, `/v1/files/${fileId}`, { method: 'DELETE' }).catch(() => {});
+  }
+}
+
+async function soniox(env, path, { method = 'GET', json: body, body: raw } = {}, host = 'https://api.soniox.com') {
+  const headers = { authorization: `Bearer ${env.SONIOX_API_KEY}` };
+  if (body) headers['content-type'] = 'application/json';
+  const r = await fetch(host + path, { method, headers, body: body ? JSON.stringify(body) : raw });
+  if (method === 'DELETE') return { ok: r.ok };
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) return json({ error: 'stt_failed', message: data?.error?.message || `Transcription failed (${r.status}).` }, 502);
-  const text = (data.text || '').trim();
-  const code = data.languages?.[0]?.code || data.language || '';
-  const lang = /^(fa|fas|per|persian)/i.test(code) || hasPersianScript(text) ? 'fa' : 'en';
-  return json({ text, lang });
+  return { ok: r.ok, data, error: data.error_message || data.message || `Soniox error ${r.status}` };
 }
 
 // ---------- translation ----------
@@ -91,7 +122,7 @@ async function translate(request, env) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const msg = await client.beta.messages.create({
     model: env.TEXT_MODEL || 'claude-opus-5-5',
-    max_tokens: 4000,
+    max_tokens: 16000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: TRANSLATION_SCHEMA } },
     // If the main model declines (rare), the API retries on a fallback model in the same call.
     betas: ['server-side-fallback-2026-07-01'],
@@ -100,9 +131,13 @@ async function translate(request, env) {
     messages: [{ role: 'user', content: (body.hint ? `(Speech-to-text detected language: ${body.hint})\n` : '') + text }],
   });
   if (msg.stop_reason === 'refusal') return json({ error: 'refused', message: 'The translator declined this one.' }, 422);
-  const block = msg.content.find((b) => b.type === 'text');
+  const reply = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   let out;
-  try { out = JSON.parse(block?.text || '{}'); } catch { out = {}; }
+  try { out = JSON.parse(reply || '{}'); } catch { out = {}; }
+  if (!String(out.persian || '').trim() && !String(out.english || '').trim()) {
+    console.log('empty translation', JSON.stringify({ stop: msg.stop_reason, model: msg.model, types: msg.content.map((b) => b.type), text: reply.slice(0, 300) }));
+    return json({ error: 'empty', message: `Translation came back empty (${msg.stop_reason}). Try again.` }, 502);
+  }
   return json({
     source: out.source === 'en' ? 'en' : 'fa',
     persian: String(out.persian || ''),
@@ -140,32 +175,29 @@ async function liveKey(env) {
   return json({ api_key: key, model: env.LIVE_MODEL || 'stt-rt-v6' });
 }
 
-// ---------- text to speech ----------
+// ---------- text to speech (Soniox) ----------
 async function speak(request, env) {
   const body = await request.json().catch(() => ({}));
   const text = String(body.text || '').trim().slice(0, 1500);
   if (!text) return json({ error: 'no_text' }, 400);
   if (env.MOCK) return new Response(silentWav(), { headers: { 'content-type': 'audio/wav' } });
-  const r = await openai(env, '/audio/speech', JSON.stringify({
-    model: env.TTS_MODEL || 'gpt-4o-mini-tts',
-    voice: body.lang === 'fa' ? 'coral' : 'alloy',
-    input: text,
-    instructions: body.lang === 'fa'
-      ? 'Speak warm, natural Persian with a Tehrani accent, at a relaxed pace.'
-      : 'Speak warm, natural American English at a relaxed pace.',
-    response_format: 'mp3',
-  }), 'application/json');
+  const r = await fetch('https://tts-rt.soniox.com/tts', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.SONIOX_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: env.TTS_MODEL || 'tts-rt-v2',
+      voice: env.TTS_VOICE || 'Adrian',
+      language: body.lang === 'fa' ? 'fa' : 'en',
+      audio_format: 'mp3',
+      text,
+      client_reference_id: 'goftegoo-speak',
+    }),
+  });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    return json({ error: 'tts_failed', message: data?.error?.message || `Speech failed (${r.status}).` }, 502);
+    return json({ error: 'tts_failed', message: data.error_message || data.message || `Speech failed (${r.status}).` }, 502);
   }
   return new Response(r.body, { headers: { 'content-type': 'audio/mpeg' } });
-}
-
-function openai(env, path, body, contentType) {
-  const headers = { authorization: `Bearer ${env.OPENAI_API_KEY}` };
-  if (contentType) headers['content-type'] = contentType;
-  return fetch(OPENAI + path, { method: 'POST', headers, body });
 }
 
 function silentWav() {
