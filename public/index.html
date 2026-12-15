@@ -66,6 +66,16 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .sheet .done{margin-top:18px;width:100%;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:12px;font-size:16px;cursor:pointer}
 .sheet .danger{margin-top:10px;width:100%;background:none;color:var(--red);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px;cursor:pointer}
 .fine{font-size:12px;color:var(--dim);margin-top:12px}
+.line{max-width:90%;padding:10px 12px;border-radius:16px;margin:8px 0;background:var(--card)}
+.line.en{margin-left:auto;background:#1d3b3d}
+.line .o{font-size:18px}
+.line .o.fa{font-size:21px}
+.line .tr{font-size:15px;color:#c9cdd3;margin-top:4px;border-top:1px solid #ffffff14;padding-top:4px}
+.line .tr.fa{font-size:17px}
+.line .tr .play{width:28px;height:28px;font-size:11px;margin-left:6px;vertical-align:middle}
+.line.pending .o,.line .pend{color:var(--dim)}
+.who{font-size:11px;color:var(--dim);margin-bottom:2px}
+.share{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:8px}
 </style>
 </head>
 <body>
@@ -75,13 +85,13 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   <button class="ib" id="gear" aria-label="Settings">⚙︎</button>
 </header>
 <nav>
-  <button data-tab="translate" class="on">Translate</button>
-  <button data-tab="talk">Talk</button>
+  <button data-tab="live" class="on">Live</button>
+  <button data-tab="translate">Clips</button>
   <button data-tab="history">History</button>
 </nav>
 <main id="main"></main>
 <footer id="foot">
-  <div class="inrow">
+  <div class="inrow" id="inrow">
     <textarea id="txt" placeholder="Type English, فارسی or Finglish"></textarea>
     <button id="send">Go</button>
   </div>
@@ -102,11 +112,9 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   <div class="seg" id="style"><button data-v="colloquial">Everyday Tehrani</button><button data-v="formal">Formal</button></div>
   <label>Show Finglish</label>
   <div class="seg" id="fing"><button data-v="1">On</button><button data-v="0">Off</button></div>
-  <label>Talk mode: speak the translation out loud</label>
-  <div class="seg" id="auto"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <button class="done" id="close">Done</button>
   <button class="danger" id="wipe">Clear history</button>
-  <p class="fine">Prototype. Audio is sent to OpenAI to transcribe and translate, and is not stored by Goftegoo. History stays on this phone.</p>
+  <p class="fine">Prototype. Live audio goes to Soniox. Clips go to OpenAI (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
 </div></div>
 
 <script>
@@ -115,7 +123,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 // Data lives in localStorage under KEY. Change its shape only by adding a step to MIG.
 const KEY = 'goftegoo.v1';
 const MIG = [ /* (s) => { ...; return s; }  // ver 1 -> 2 */ ];
-const blank = () => ({ ver: 1, settings: { code: '', style: 'colloquial', finglish: true, autoSpeak: true }, history: [] });
+const blank = () => ({ ver: 1, settings: { code: '', style: 'colloquial', finglish: true }, history: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -135,7 +143,7 @@ function save() {
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let tab = 'translate', busy = false;
+let tab = 'live', busy = false;
 function setStatus(msg, err) { const el = $('status'); el.textContent = msg || ''; el.className = 'status' + (err ? ' err' : ''); }
 function setBusy(b, msg) { busy = b; setStatus(msg || ''); $('send').disabled = b; $('upload').disabled = b; }
 
@@ -197,9 +205,6 @@ async function runText(text, hint, spoken) {
     save();
     setBusy(false);
     render();
-    if (tab === 'talk' && S.settings.autoSpeak) {
-      if (entry.source === 'fa') speak(entry.english, 'en'); else speak(entry.persian, 'fa');
-    }
   } catch (e) { setBusy(false); setStatus(e.message, true); }
 }
 
@@ -243,6 +248,8 @@ async function startRec() {
   }, 250);
 }
 $('mic').onclick = () => {
+  if (tab === 'live') return LIVE.ws ? stopLive() : startLive();
+  if (LIVE.ws) { setStatus('Stop the live conversation first.', true); return; }
   if (rec) return rec.stop();
   if (busy) return;
   startRec();
@@ -261,6 +268,159 @@ $('send').onclick = () => {
 };
 $('txt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('send').click(); } });
 
+// ---------- live two-way conversation (Soniox) ----------
+// The phone asks our server for a one-use Soniox key, then streams raw 16-bit mic audio straight to Soniox.
+// Soniox sends back words as they are recognised, plus their translation (Persian <-> English).
+const SONIOX_URL = 'wss://stt-rt.soniox.com/transcribe-websocket';
+const LIVE = { ws: null, ctx: null, stream: null, node: null, lines: [], open: null, pendO: '', pendT: '', pendLang: '', timer: null, started: 0, buf: [], bufLen: 0 };
+const PCM_WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c){const b=new Int16Array(c.length);for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));b[k]=v<0?v*32768:v*32767;}this.port.postMessage(b.buffer,[b.buffer]);}return true;}}registerProcessor('pcm16',P);`;
+
+async function startLive() {
+  if (busy) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) { setStatus('This browser cannot do live mode. Try Safari on iPhone.', true); return; }
+  setBusy(true, 'Connecting…');
+  player.pause();
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    LIVE.ctx = new AC();                       // created inside the tap so iOS lets it run
+    LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    const { api_key, model } = await (await api('/api/live-key', {})).json();
+    Object.assign(LIVE, { lines: [], open: null, pendO: '', pendT: '', pendLang: '', buf: [], bufLen: 0 });
+    const ws = new WebSocket(SONIOX_URL, ['soniox-api-key', api_key]);
+    LIVE.ws = ws;
+    ws.onopen = async () => {
+      ws.send(JSON.stringify({
+        model, audio_format: 'pcm_s16le', sample_rate: LIVE.ctx.sampleRate, num_channels: 1,
+        language_hints: ['fa', 'en'], enable_language_identification: true,
+        enable_speaker_diarization: true, enable_endpoint_detection: true,
+        translation: { type: 'two_way', language_a: 'fa', language_b: 'en' },
+        client_reference_id: 'goftegoo-live',
+      }));
+      await startPcm();
+      setBusy(false, 'Listening… tap ■ to stop');
+      $('mic').classList.add('rec'); $('mic').firstChild.textContent = '■';
+      LIVE.started = Date.now();
+      LIVE.timer = setInterval(() => {
+        const s = Math.floor((Date.now() - LIVE.started) / 1000);
+        $('micLab').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      }, 500);
+    };
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.error_code) { setStatus(`Live error: ${m.error_message || m.error_code}`, true); return; }
+      if (m.tokens) onTokens(m.tokens);
+      if (m.finished) finishLive();
+    };
+    ws.onerror = () => setStatus('Live connection problem.', true);
+    ws.onclose = () => finishLive();
+  } catch (e) {
+    cleanupAudio(); LIVE.ws = null;
+    setBusy(false); setStatus(e.message || 'Microphone blocked. Allow it in Settings > Safari > Microphone.', true);
+  }
+}
+async function startPcm() {
+  const ctx = LIVE.ctx;
+  if (ctx.state === 'suspended') await ctx.resume();
+  const src = ctx.createMediaStreamSource(LIVE.stream);
+  const send = (ab) => {
+    // Batch ~100 ms of audio per WebSocket message.
+    LIVE.buf.push(new Int16Array(ab)); LIVE.bufLen += ab.byteLength / 2;
+    if (LIVE.bufLen >= ctx.sampleRate / 10 && LIVE.ws?.readyState === 1) {
+      const out = new Int16Array(LIVE.bufLen); let o = 0;
+      for (const b of LIVE.buf) { out.set(b, o); o += b.length; }
+      LIVE.ws.send(out.buffer); LIVE.buf = []; LIVE.bufLen = 0;
+    }
+  };
+  if (ctx.audioWorklet) {
+    const url = URL.createObjectURL(new Blob([PCM_WORKLET], { type: 'text/javascript' }));
+    await ctx.audioWorklet.addModule(url);
+    LIVE.node = new AudioWorkletNode(ctx, 'pcm16');
+    LIVE.node.port.onmessage = (e) => send(e.data);
+  } else {
+    LIVE.node = ctx.createScriptProcessor(4096, 1, 1);
+    LIVE.node.onaudioprocess = (e) => {
+      const c = e.inputBuffer.getChannelData(0), b = new Int16Array(c.length);
+      for (let k = 0; k < c.length; k++) { const v = Math.max(-1, Math.min(1, c[k])); b[k] = v < 0 ? v * 32768 : v * 32767; }
+      send(b.buffer);
+    };
+  }
+  src.connect(LIVE.node);
+  LIVE.node.connect(ctx.destination); // keeps the graph running; the worklet outputs silence
+}
+function stopLive() {
+  setStatus('Finishing…');
+  cleanupAudio();
+  try { LIVE.ws?.readyState === 1 && LIVE.ws.send(''); } catch {} // empty text frame = end of stream
+  setTimeout(() => { if (LIVE.ws) { try { LIVE.ws.close(); } catch {} finishLive(); } }, 4000);
+}
+function cleanupAudio() {
+  try { LIVE.node?.disconnect(); } catch {}
+  LIVE.stream?.getTracks().forEach((t) => t.stop());
+  try { LIVE.ctx?.close(); } catch {}
+  LIVE.node = LIVE.stream = LIVE.ctx = null;
+}
+// Turn Soniox tokens into lines: what was said, with its translation underneath.
+function onTokens(tokens) {
+  let pO = '', pT = '', pL = '';
+  for (const t of tokens) {
+    const tr = t.translation_status === 'translation';
+    if (t.text === '<end>') { if (t.is_final) closeLine(); continue; }
+    if (!t.is_final) { if (tr) pT += t.text; else { pO += t.text; pL = t.language || pL; } continue; }
+    if (tr) addTranslation(t.text); else addOriginal(t);
+  }
+  LIVE.pendO = pO; LIVE.pendT = pT; LIVE.pendLang = pL;
+  if (tab === 'live') render();
+}
+function addOriginal(t) {
+  const o = LIVE.open;
+  // A switch of language or speaker starts a new line.
+  if (o && o.orig.trim() && ((t.language && o.lang && t.language !== o.lang) || (t.speaker && o.speaker && t.speaker !== o.speaker))) closeLine();
+  if (!LIVE.open) LIVE.open = { lang: t.language || '', speaker: t.speaker || '', orig: '', tr: '' };
+  LIVE.open.orig += t.text;
+  if (!LIVE.open.lang && t.language) LIVE.open.lang = t.language;
+}
+function addTranslation(text) {
+  // Translation runs a little behind. If the current line has no words yet, it belongs to the previous line.
+  const target = LIVE.open && LIVE.open.orig.trim() ? LIVE.open : LIVE.lines[LIVE.lines.length - 1] || (LIVE.open = { lang: '', speaker: '', orig: '', tr: '' });
+  target.tr += text;
+}
+function closeLine() {
+  const o = LIVE.open;
+  if (o && (o.orig.trim() || o.tr.trim())) LIVE.lines.push({ lang: o.lang === 'en' ? 'en' : 'fa', speaker: o.speaker, orig: o.orig.trim(), tr: o.tr.trim() });
+  LIVE.open = null;
+}
+function finishLive() {
+  if (!LIVE.ws && !LIVE.timer) return;
+  cleanupAudio();
+  closeLine();
+  clearInterval(LIVE.timer); LIVE.timer = null;
+  LIVE.ws = null; LIVE.pendO = LIVE.pendT = '';
+  $('mic').classList.remove('rec'); $('mic').firstChild.textContent = '🎙'; $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
+  setBusy(false);
+  if (LIVE.lines.length) {
+    S.history.unshift({ id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() });
+    S.history = S.history.slice(0, 300);
+    save();
+    setStatus('Saved to History.');
+  }
+  render();
+}
+function lineHTML(l, i, pending) {
+  const fa = l.lang === 'fa', trFa = !fa;
+  const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
+  return `<div class="line ${fa ? '' : 'en'} ${pending ? 'pending' : ''}">
+    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>
+    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && LIVE.pendT ? `<span class="pend">${esc(LIVE.pendT)}</span>` : ''}${play}</div>` : ''}
+  </div>`;
+}
+function liveText(lines) {
+  return lines.map((l) => `${l.orig}\n→ ${l.tr}`).join('\n\n');
+}
+async function shareText(text) {
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(text); setStatus('Copied.'); } catch { setStatus('Could not share.', true); }
+}
+
 // ---------- views ----------
 function cardHTML(h, withMeta) {
   const fing = S.settings.finglish && h.finglish ? `<div class="row"><div class="lab">Finglish</div><div class="val fing">${esc(h.finglish)}</div></div>` : '';
@@ -273,13 +433,11 @@ function cardHTML(h, withMeta) {
     ${h.note ? `<div class="note">${esc(h.note)}</div>` : ''}
   </div>`;
 }
-function bubbleHTML(h) {
-  // Persian speaker on the left, English speaker on the right. The big line is what the other person needs.
-  const me = h.source === 'en';
-  const big = me ? `<div class="big fa" lang="fa">${esc(h.persian)}</div>` : `<div class="big">${esc(h.english)}</div>`;
-  const small = me ? esc(h.english) : esc(h.persian);
-  return `<div class="bubble ${me ? 'me' : ''}">${big}<div class="small ${me ? '' : 'fa'}" ${me ? '' : 'lang="fa"'} style="${me ? '' : 'font-size:14px'}">${small}</div>
-    <div style="margin-top:6px"><button class="play" data-say="${me ? 'fa' : 'en'}" data-id="${h.id}">▶</button></div></div>`;
+function liveCardHTML(h) {
+  const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `<div class="card"><div class="meta"><span>💬 ${when}</span><span>Conversation · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
+    ${h.lines.map((l) => `<div class="row"><div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div></div></div>`).join('')}
+    <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
   const m = $('main');
@@ -287,16 +445,26 @@ function render() {
   if (tab === 'translate') {
     m.innerHTML = H.length ? cardHTML(H[0], false) + (H[1] ? '<div class="fine" style="margin:4px 2px 10px">Earlier</div>' + H.slice(1, 4).map((h) => cardHTML(h, true)).join('') : '')
       : `<div class="empty"><b>Speak Persian or English</b>Tap the mic, talk, then tap again. You get Persian, Finglish and English. Use 📎 for a voice note saved from WhatsApp or Telegram.</div>`;
-  } else if (tab === 'talk') {
-    const conv = H.filter((h) => h.mode === 'talk').slice(0, 30).reverse();
-    m.innerHTML = conv.length ? conv.map(bubbleHTML).join('')
-      : `<div class="empty"><b>Two people, one phone</b>Take turns tapping the mic. Each side is translated and read out loud for the other person.</div>`;
+  } else if (tab === 'live') {
+    const lines = LIVE.lines.map((l, i) => lineHTML(l, i, false));
+    const o = LIVE.open;
+    if (o || LIVE.pendO || LIVE.pendT) {
+      const lang = (o && o.lang) || LIVE.pendLang || 'fa';
+      lines.push(lineHTML({ lang: lang === 'en' ? 'en' : 'fa', orig: ((o && o.orig) || '') + LIVE.pendO, tr: (o && o.tr) || '' }, -1, true));
+    }
+    m.innerHTML = lines.length ? lines.join('') + (!LIVE.ws ? `<button class="share" data-share-live="1">Share as text</button>` : '')
+      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.</div>`;
     m.scrollTop = m.scrollHeight;
   } else {
-    m.innerHTML = H.length ? H.map((h) => cardHTML(h, true)).join('') : `<div class="empty"><b>No history yet</b>Everything you translate is kept here, on this phone only.</div>`;
+    m.innerHTML = H.length ? H.map((h) => h.kind === 'live' ? liveCardHTML(h) : cardHTML(h, true)).join('') : `<div class="empty"><b>No history yet</b>Everything you translate is kept here, on this phone only.</div>`;
   }
 }
 $('main').addEventListener('click', (e) => {
+  const ln = e.target.closest('[data-line]');
+  if (ln) { const l = LIVE.lines[+ln.dataset.line]; if (l) speak(l.tr, ln.dataset.lang); return; }
+  if (e.target.closest('[data-share-live]')) { shareText(liveText(LIVE.lines)); return; }
+  const sh = e.target.closest('[data-share]');
+  if (sh) { const h = S.history.find((x) => String(x.id) === sh.dataset.share); if (h) shareText(liveText(h.lines)); return; }
   const p = e.target.closest('[data-say]');
   if (p) {
     const h = S.history.find((x) => String(x.id) === p.dataset.id);
@@ -309,9 +477,16 @@ $('main').addEventListener('click', (e) => {
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   tab = b.dataset.tab;
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-  $('foot').style.display = tab === 'history' ? 'none' : '';
-  render();
+  paintTab();
 });
+function paintTab() {
+  $('foot').style.display = tab === 'history' ? 'none' : '';
+  const live = tab === 'live';
+  $('inrow').style.display = live ? 'none' : '';
+  $('upload').style.visibility = $('stopAudio').style.visibility = live ? 'hidden' : '';
+  if (!LIVE.ws && !rec) $('micLab').textContent = live ? 'Tap to start' : 'Tap to talk';
+  render();
+}
 
 // ---------- settings ----------
 function seg(id, get, set) {
@@ -329,9 +504,8 @@ $('wipe').onclick = (e) => {
 };
 seg('style', () => S.settings.style, (v) => S.settings.style = v);
 seg('fing', () => S.settings.finglish ? '1' : '0', (v) => S.settings.finglish = v === '1');
-seg('auto', () => S.settings.autoSpeak ? '1' : '0', (v) => S.settings.autoSpeak = v === '1');
 
-render();
+paintTab();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

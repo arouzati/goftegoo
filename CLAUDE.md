@@ -12,7 +12,7 @@ Persian <-> English transcribe and translate app. Owner: Amir Rouzati. He approv
 ## Layout
 - `public/index.html` — the whole app (HTML, CSS, JS).
 - `public/sw.js`, `public/manifest.json`, icons — home-screen app.
-- `api.js` — `/api/transcribe`, `/api/translate`, `/api/speak`. Holds the OpenAI key.
+- `api.js` — `/api/transcribe` (OpenAI), `/api/translate` (Claude), `/api/speak` (OpenAI), `/api/live-key` (Soniox one-use key). Holds all keys.
 - `worker.js` + `wrangler.toml` — Cloudflare Worker entry.
 - `dev-server.js` — local server. `MOCK=1` gives fake replies.
 
@@ -21,3 +21,4 @@ Persian <-> English transcribe and translate app. Owner: Amir Rouzati. He approv
 - Web app first, native iPhone later.
 - Personal tool first. Monetization not decided. Ask, don't assume.
 - Inspiration: the app Capy, which lacks Persian.
+- Live mode on Soniox; clips on OpenAI transcribe + Claude translate (2026-12-15).

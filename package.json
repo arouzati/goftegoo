@@ -6,5 +6,8 @@
     "dev": "node dev-server.js",
     "mock": "MOCK=1 node dev-server.js",
     "deploy": "npx wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
   }
 }
