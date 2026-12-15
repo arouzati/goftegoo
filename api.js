@@ -107,6 +107,7 @@ Fill in these fields:
 - "persian": if source is fa, the input cleanly written in Persian script. Fix obvious speech-to-text mistakes but keep the speaker's own colloquial words. If source is en, translate it into ${target}.
 - "finglish": the "persian" line in Latin letters the way Iranians actually text it (e.g. "salam, khoobi? che khabar?"), not academic transliteration.
 - "english": natural English a native speaker would say, keeping tone and warmth. Translate idioms and taarof by meaning, not word for word.
+- "english_sound": the "english" line written in Persian letters the way it sounds, so a Persian speaker can say it out loud (e.g. "How are you?" -> "هاو آر یو؟"). Simple, common spellings, not phonetic symbols.
 - "note": one short plain-English sentence explaining an idiom, taarof, or cultural meaning if there is one worth knowing; otherwise "".`;
 }
 
@@ -116,9 +117,9 @@ async function translate(request, env) {
   if (!text) return json({ error: 'no_text', message: 'Nothing to translate.' }, 400);
   if (env.MOCK) {
     if (hasPersianScript(text) || body.hint === 'fa') {
-      return json({ source: 'fa', persian: text, finglish: 'salam azizam, khoobi? che khabar? delam barat tang shode.', english: "Hi sweetheart, how are you? What's new? I've missed you.", note: '"Delam barat tang shode" literally means "my heart has become tight for you". It means "I miss you".' });
+      return json({ source: 'fa', persian: text, finglish: 'salam azizam, khoobi? che khabar? delam barat tang shode.', english: "Hi sweetheart, how are you? What's new? I've missed you.", english_sound: 'های سویت‌هارت، هاو آر یو؟', note: '"Delam barat tang shode" literally means "my heart has become tight for you". It means "I miss you".' });
     }
-    return json({ source: 'en', persian: 'سلام، منم دلم برات تنگ شده. کی میای؟', finglish: 'salam, manam delam barat tang shode. key miyay?', english: text, note: '' });
+    return json({ source: 'en', persian: 'سلام، منم دلم برات تنگ شده. کی میای؟', finglish: 'salam, manam delam barat tang shode. key miyay?', english: text, english_sound: 'هاو آر یو؟', note: '' });
   }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const msg = await client.beta.messages.create({
@@ -144,6 +145,7 @@ async function translate(request, env) {
     persian: String(out.persian || ''),
     finglish: String(out.finglish || ''),
     english: String(out.english || ''),
+    english_sound: String(out.english_sound || ''),
     note: String(out.note || ''),
   });
 }
@@ -155,35 +157,42 @@ const TRANSLATION_SCHEMA = {
     persian: { type: 'string' },
     finglish: { type: 'string' },
     english: { type: 'string' },
+    english_sound: { type: 'string' },
     note: { type: 'string' },
   },
-  required: ['source', 'persian', 'finglish', 'english', 'note'],
+  required: ['source', 'persian', 'finglish', 'english', 'english_sound', 'note'],
   additionalProperties: false,
 };
 
-// ---------- Finglish for a finished live conversation ----------
+// ---------- learner lines for a finished live conversation ----------
+// For each line: Finglish of the Persian side, and the English side written in Persian letters as it sounds.
 async function finglish(request, env) {
   const body = await request.json().catch(() => ({}));
-  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 300).map((l) => String(l || '').slice(0, 1000));
-  if (!lines.length) return json({ finglish: [] });
-  if (env.MOCK) return json({ finglish: lines.map((l) => (hasPersianScript(l) ? 'finglish: ' + l.length + ' chars' : '')) });
+  const clip = (a) => (Array.isArray(a) ? a : []).slice(0, 300).map((l) => String(l || '').slice(0, 1000));
+  const lines = clip(body.lines), english = clip(body.english);
+  if (!lines.length) return json({ finglish: [], sounds: [] });
+  if (env.MOCK) return json({
+    finglish: lines.map((l) => (hasPersianScript(l) ? 'finglish: ' + l.length + ' chars' : '')),
+    sounds: lines.map((_, i) => (english[i] ? 'صدا ' + english[i].length : '')),
+  });
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const arr = { type: 'array', items: { type: 'string' } };
   const msg = await client.beta.messages.create({
     model: env.TEXT_MODEL || 'claude-opus-5-5',
     max_tokens: 16000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: {
-      type: 'object', properties: { finglish: { type: 'array', items: { type: 'string' } } }, required: ['finglish'], additionalProperties: false,
+      type: 'object', properties: { finglish: arr, sounds: arr }, required: ['finglish', 'sounds'], additionalProperties: false,
     } } },
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    system: 'You write Finglish: Persian in Latin letters the way Iranians actually text it (e.g. "salam, khoobi? che khabar?"), not academic transliteration. You get a numbered list of Persian lines from a spoken conversation. Return "finglish" with exactly one entry per input line, in the same order. Keep the speaker\'s own colloquial words. If a line is empty or not Persian, return "" for it.',
-    messages: [{ role: 'user', content: lines.map((l, i) => `${i + 1}. ${l}`).join('\n') }],
+    system: 'You help Persian and English learners. You get a numbered list of lines from a spoken conversation, each with a Persian side (FA) and an English side (EN). Return two arrays, each with exactly one entry per input line, in the same order:\n- "finglish": the FA side in Latin letters the way Iranians actually text it (e.g. "salam, khoobi? che khabar?"), not academic transliteration. Keep the speaker\'s own colloquial words.\n- "sounds": the EN side written in Persian letters the way it sounds, so a Persian speaker can say it out loud (e.g. "How are you?" -> "هاو آر یو؟"). Simple, common spellings.\nReturn "" for an empty side.',
+    messages: [{ role: 'user', content: lines.map((l, i) => `${i + 1}. FA: ${l}\n   EN: ${english[i] || ''}`).join('\n') }],
   });
   if (msg.stop_reason === 'refusal') return json({ error: 'refused', message: 'Could not add Finglish.' }, 422);
   let out = {};
   try { out = JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('') || '{}'); } catch {}
-  const f = Array.isArray(out.finglish) ? out.finglish : [];
-  return json({ finglish: lines.map((_, i) => String(f[i] || '')) });
+  const f = Array.isArray(out.finglish) ? out.finglish : [], so = Array.isArray(out.sounds) ? out.sounds : [];
+  return json({ finglish: lines.map((_, i) => String(f[i] || '')), sounds: lines.map((_, i) => String(so[i] || '')) });
 }
 
 // ---------- live conversation: short-lived Soniox key ----------
