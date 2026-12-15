@@ -13,8 +13,8 @@ Persian <-> English transcribe and translate app. Owner: Amir Rouzati. He approv
 - `public/index.html` — the whole app (HTML, CSS, JS).
 - `public/sw.js`, `public/manifest.json`, icons — home-screen app.
 - `api.js` — `/api/transcribe` (Soniox files), `/api/translate` (Claude), `/api/speak` (Soniox TTS), `/api/live-key` (Soniox one-use key). Holds all keys.
-- `worker.js` + `wrangler.toml` — Cloudflare Worker entry.
-- `dev-server.js` — local server. `MOCK=1` gives fake replies.
+- `worker.js` + `wrangler.toml` — Cloudflare Worker entry. `CallRoom` Durable Object (`/api/room/CODE`) passes call setup and subtitle lines between two phones; `/api/ice` gives STUN, plus TURN if `TURN_KEY_ID`/`TURN_KEY_TOKEN` are set.
+- `dev-server.js` — local server (call rooms via the `ws` dev package). `MOCK=1` gives fake replies.
 
 ## Amir's decisions so far
 - Cloud speech by default (accuracy over privacy). Local on-device mode later.

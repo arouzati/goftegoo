@@ -79,6 +79,10 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .star{background:none;border:0;color:var(--dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
 .star.on{color:var(--gold)}
 .line{position:relative}
+.line .who{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:2px}
+.invite{background:var(--card);border-radius:16px;padding:22px 18px;margin-top:12vh;text-align:center}
+.invite b{display:block;font-size:19px;margin-bottom:8px}
+.invite .go{margin-top:16px;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;cursor:pointer}
 .line > .star{position:absolute;top:6px;left:6px}
 .line.en > .star{left:auto;right:6px}
 .fc{background:var(--card);border-radius:16px;padding:22px 18px;margin:6px 0 14px;text-align:center;min-height:180px}
@@ -122,6 +126,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
     <button class="side" id="zir" aria-label="Zirnevis: live subtitles for a browser tab" title="Zirnevis (زیرنویس): live subtitles for a Chrome tab">📺</button>
     <button class="mic" id="mic" aria-label="Record">🎙<small id="micLab">Tap to talk</small></button>
     <button class="side" id="stopAudio" aria-label="Stop audio">■</button>
+    <button class="side" id="call" aria-label="Call someone with live subtitles">📞</button>
   </div>
   <div class="status" id="status"></div>
   <input type="file" id="file" accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav,.webm" hidden>
@@ -277,7 +282,7 @@ async function startRec() {
   }, 250);
 }
 $('mic').onclick = () => {
-  if (tab === 'live') return LIVE.ws ? stopLive() : startLive();
+  if (tab === 'live') return CALL.on ? endCall(true, 'Call ended.') : LIVE.ws ? stopLive() : startLive();
   if (LIVE.ws) { setStatus('Stop the live conversation first.', true); return; }
   if (rec) return rec.stop();
   if (busy) return;
@@ -310,7 +315,7 @@ const CAN_ZIR = !!navigator.mediaDevices?.getDisplayMedia && !/iPhone|iPad|iPod|
 const LIVE = { zir: false, ws: null, ctx: null, stream: null, node: null, lines: [], open: null, pendO: '', pendT: '', pendLang: '', timer: null, started: 0, buf: [], bufLen: 0 };
 const PCM_WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c){const b=new Int16Array(c.length);for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));b[k]=v<0?v*32768:v*32767;}this.port.postMessage(b.buffer,[b.buffer]);}return true;}}registerProcessor('pcm16',P);`;
 
-async function startLive(zir = false) {
+async function startLive(zir = false, callStream = null) {
   if (busy) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) { setStatus('This browser cannot do live mode. Try Safari on iPhone.', true); return; }
   setBusy(true, 'Connecting…');
@@ -318,8 +323,8 @@ async function startLive(zir = false) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     LIVE.ctx = new AC();                       // created inside the tap so iOS lets it run
-    LIVE.zir = zir;
-    LIVE.stream = zir ? await tabAudio() : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    LIVE.zir = zir; LIVE.call = !!callStream;
+    LIVE.stream = callStream ? callStream : zir ? await tabAudio() : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
     const { api_key, model } = await (await api('/api/live-key', {})).json();
     Object.assign(LIVE, { lines: [], open: null, pendO: '', pendT: '', pendLang: '', buf: [], bufLen: 0 });
     const ws = new WebSocket(SONIOX_URL, ['soniox-api-key', api_key]);
@@ -328,12 +333,12 @@ async function startLive(zir = false) {
       ws.send(JSON.stringify({
         model, audio_format: 'pcm_s16le', sample_rate: LIVE.ctx.sampleRate, num_channels: 1,
         language_hints: ['fa', 'en'], enable_language_identification: true,
-        enable_speaker_diarization: true, enable_endpoint_detection: true,
+        enable_speaker_diarization: !callStream, // in a call each phone only hears its own person enable_endpoint_detection: true,
         translation: { type: 'two_way', language_a: 'fa', language_b: 'en' },
         client_reference_id: 'goftegoo-live',
       }));
       await startPcm();
-      setBusy(false, zir ? 'Zirnevis on. Subtitles for the shared tab. Tap ■ to stop' : 'Listening… tap ■ to stop');
+      setBusy(false, LIVE.call ? callStatus() : zir ? 'Zirnevis on. Subtitles for the shared tab. Tap ■ to stop' : 'Listening… tap ■ to stop');
       $('main').classList.toggle('zir', zir);
       $('mic').classList.add('rec'); $('mic').firstChild.textContent = '■';
       LIVE.started = Date.now();
@@ -351,7 +356,7 @@ async function startLive(zir = false) {
     ws.onerror = () => setStatus('Live connection problem.', true);
     ws.onclose = () => finishLive();
   } catch (e) {
-    cleanupAudio(); LIVE.ws = null; LIVE.zir = false;
+    cleanupAudio(); LIVE.ws = null; LIVE.zir = false; LIVE.call = false;
     setBusy(false);
     if (zir && e.name === 'NotAllowedError') setStatus('Sharing cancelled.');
     else setStatus(e.message || 'Microphone blocked. Allow it in Settings > Safari > Microphone.', true);
@@ -423,6 +428,11 @@ function onTokens(tokens) {
     if (tr) addTranslation(t.text); else addOriginal(t);
   }
   LIVE.pendO = pO; LIVE.pendT = pT; LIVE.pendLang = pL;
+  if (CALL.on && Date.now() - CALL.lastPartial > 250) {
+    CALL.lastPartial = Date.now();
+    const o = LIVE.open, orig = ((o && o.orig) || '') + pO, tr = ((o && o.tr) || '') + pT;
+    callSend({ type: 'partial', open: orig.trim() || tr.trim() ? { lang: (o && o.lang) || pL || 'fa', orig, tr } : null });
+  }
   if (tab === 'live') render();
 }
 function addOriginal(t) {
@@ -440,7 +450,11 @@ function addTranslation(text) {
 }
 function closeLine() {
   const o = LIVE.open;
-  if (o && (o.orig.trim() || o.tr.trim())) LIVE.lines.push({ lang: o.lang === 'en' ? 'en' : 'fa', speaker: o.speaker, orig: o.orig.trim(), tr: o.tr.trim() });
+  if (o && (o.orig.trim() || o.tr.trim())) {
+    const line = { lang: o.lang === 'en' ? 'en' : 'fa', speaker: o.speaker, orig: o.orig.trim(), tr: o.tr.trim() };
+    if (CALL.on) { line.who = 'me'; callSend({ type: 'line', line }); }
+    LIVE.lines.push(line);
+  }
   LIVE.open = null;
 }
 function finishLive() {
@@ -451,10 +465,11 @@ function finishLive() {
   LIVE.ws = null; LIVE.pendO = LIVE.pendT = '';
   $('mic').classList.remove('rec'); $('mic').firstChild.textContent = '🎙'; $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
   setBusy(false);
-  const zir = LIVE.zir; LIVE.zir = false; $('main').classList.remove('zir');
+  const zir = LIVE.zir, call = LIVE.call; LIVE.zir = LIVE.call = false; $('main').classList.remove('zir');
   if (LIVE.lines.length) {
     const entry = { id: Date.now(), t: new Date().toISOString(), kind: 'live', lines: LIVE.lines.slice() };
     if (zir) entry.zir = true;
+    if (call) entry.call = true;
     S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
     save();
@@ -473,15 +488,16 @@ async function addFinglish(entry) {
     save(); setStatus('Saved to History.'); render();
   } catch (e) { setStatus('Saved. Finglish could not be added.', true); }
 }
-function lineHTML(l, i, pending) {
+function lineHTML(l, i, pending, pendT = LIVE.pendT) {
   const fa = l.lang === 'fa', trFa = !fa;
+  const side = l.who ? (l.who === 'me' ? 'en' : '') : (fa ? '' : 'en');
   const snd = l.snd && S.settings.sounds ? `<div class="snd" lang="fa">${esc(l.snd)}</div>` : '';
   const star = !pending && i >= 0 && !LIVE.ws ? starHTML(liveCard(l), `data-learn-line="${i}"`) : '';
   const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
-  return `<div class="line ${fa ? '' : 'en'} ${pending ? 'pending' : ''}">${star}
+  return `<div class="line ${side} ${pending ? 'pending' : ''}">${star}${l.who ? `<div class="who">${l.who === 'me' ? 'You' : 'Them'}</div>` : ''}
     <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>${fa ? '' : snd}
     ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
-    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && LIVE.pendT ? `<span class="pend">${esc(LIVE.pendT)}</span>` : ''}${play}</div>` : ''}${fa ? snd : ''}
+    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : ''}${fa ? snd : ''}
   </div>`;
 }
 function liveText(lines) {
@@ -493,6 +509,102 @@ async function shareText(text) {
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch { return; }
   try { await navigator.clipboard.writeText(text); setStatus('Copied.'); } catch { setStatus('Could not share.', true); }
 }
+
+// ---------- calls: two phones, live audio, both see subtitles ----------
+// Audio goes phone to phone (WebRTC). A small room on our server passes setup messages and finished lines.
+// Each phone sends its own voice to Soniox, so each person's words are heard clearly, then shares the lines.
+const CALL = { on: false, code: '', role: '', sock: null, pc: null, audio: null, peer: false, theirOpen: null, lastPartial: 0, iceQ: [], invite: (new URLSearchParams(location.search).get('call') || '').toUpperCase().replace(/[^A-Z0-9]/g, '') };
+const callLink = (c) => `${location.origin}${location.pathname}?call=${c}`;
+function newCode() {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(r, (x) => A[x % A.length]).join('');
+}
+function callSend(m) { try { CALL.sock?.readyState === 1 && CALL.sock.send(JSON.stringify(m)); } catch {} }
+function callStatus() {
+  if (!CALL.peer) return CALL.role === 'caller' ? 'Waiting for them. Tap 📨 to send the link.' : 'Waiting for the other person…';
+  return CALL.pc?.connectionState === 'connected' ? 'Connected. Talk normally. Tap ■ to hang up.' : 'Connecting…';
+}
+function callCardHTML() {
+  if (CALL.on) return `<div class="invite"><b>${CALL.peer ? 'Connecting…' : 'Waiting for them to join'}</b>${CALL.role === 'caller' && !CALL.peer ? 'Send them the link. When they open it and tap Join, you can talk.<br><button class="go" data-invite="1">📨 Send link</button>' : ''}<div class="fine">Call code ${esc(CALL.code)}. Headphones stop your phone from hearing the other person twice.</div></div>`;
+  return `<div class="invite"><b>You're invited to a call</b>Talk in Persian or English. You both see what was said, with the translation underneath.<br><button class="go" data-join="1">Join call</button><br><button class="share" data-decline="1" style="margin-top:12px">Not now</button><div class="fine">Call code ${esc(CALL.invite)}${S.settings.code ? '' : '. You need the access code: tap ⚙︎ first.'}</div></div>`;
+}
+async function startCall(code, role) {
+  if (busy || LIVE.ws || CALL.on) return;
+  if (!window.RTCPeerConnection) { setStatus('This browser cannot make calls.', true); return; }
+  Object.assign(CALL, { on: true, code, role, peer: false, theirOpen: null, iceQ: [] });
+  CALL.invite = '';
+  setBusy(true, role === 'caller' ? 'Starting call…' : 'Joining…');
+  CALL.audio = CALL.audio || new Audio(); // made inside the tap so the phone lets it play
+  CALL.audio.autoplay = true; CALL.audio.setAttribute('playsinline', '');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const { iceServers } = await (await api('/api/ice', {})).json();
+    const pc = CALL.pc = new RTCPeerConnection({ iceServers });
+    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    pc.ontrack = (e) => { CALL.audio.srcObject = e.streams[0]; CALL.audio.play().catch(() => {}); };
+    pc.onicecandidate = (e) => { if (e.candidate) callSend({ type: 'ice', c: e.candidate }); };
+    pc.onconnectionstatechange = () => {
+      if (!CALL.on) return;
+      if (pc.connectionState === 'failed') setStatus('Could not connect the audio. Try again with both phones on Wi-Fi.', true);
+      else if (LIVE.ws) setStatus(callStatus());
+      render();
+    };
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const sock = CALL.sock = new WebSocket(`${proto}//${location.host}/api/room/${code}?c=${encodeURIComponent(S.settings.code || '')}`);
+    sock.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onCallMsg(m); };
+    await new Promise((ok, no) => {
+      sock.onopen = ok;
+      sock.onerror = () => no(new Error('Could not open the call. Check the access code in Settings, or the call may be full.'));
+    });
+    sock.onclose = () => { if (CALL.on) endCall(false, 'Call ended.'); };
+    setBusy(false);
+    await startLive(false, stream);
+    render();
+  } catch (e) {
+    endCall(false); setBusy(false); setStatus(e.message || 'Microphone blocked.', true);
+  }
+}
+async function onCallMsg(m) {
+  const pc = CALL.pc;
+  if (!CALL.on || !pc) return;
+  if (m.type === 'hello') { CALL.peer = m.others > 0; }
+  else if (m.type === 'peer-joined') {
+    CALL.peer = true;
+    if (CALL.role === 'caller') { await pc.setLocalDescription(await pc.createOffer()); callSend({ type: 'sdp', d: pc.localDescription }); }
+  } else if (m.type === 'sdp') {
+    await pc.setRemoteDescription(m.d);
+    for (const c of CALL.iceQ.splice(0)) pc.addIceCandidate(c).catch(() => {});
+    if (m.d.type === 'offer') { await pc.setLocalDescription(await pc.createAnswer()); callSend({ type: 'sdp', d: pc.localDescription }); }
+  } else if (m.type === 'ice') {
+    if (pc.remoteDescription) pc.addIceCandidate(m.c).catch(() => {}); else CALL.iceQ.push(m.c);
+  } else if (m.type === 'line' && m.line) {
+    const l = m.line;
+    LIVE.lines.push({ lang: l.lang === 'en' ? 'en' : 'fa', speaker: '', orig: String(l.orig || ''), tr: String(l.tr || ''), who: 'them' });
+    CALL.theirOpen = null;
+  } else if (m.type === 'partial') { CALL.theirOpen = m.open && { lang: m.open.lang, orig: String(m.open.orig || ''), tr: String(m.open.tr || '') }; }
+  else if (m.type === 'bye' || m.type === 'peer-left') { endCall(false, 'They hung up. Saved to History.'); return; }
+  if (LIVE.ws) setStatus(callStatus());
+  if (tab === 'live') render();
+}
+function endCall(sendBye, msg) {
+  if (!CALL.on) return;
+  if (sendBye) callSend({ type: 'bye' });
+  CALL.on = false; CALL.peer = false; CALL.theirOpen = null;
+  try { CALL.pc?.close(); } catch {}
+  try { CALL.sock?.close(); } catch {}
+  CALL.pc = CALL.sock = null;
+  if (CALL.audio) { try { CALL.audio.pause(); } catch {} CALL.audio.srcObject = null; }
+  if (LIVE.ws) stopLive();
+  if (location.search) history.replaceState(null, '', location.pathname);
+  if (msg) setStatus(msg);
+  render();
+}
+$('call').onclick = () => {
+  if (CALL.on) { if (CALL.role === 'caller') shareText(`Join my Goftegoo call, with live Persian and English subtitles: ${callLink(CALL.code)}`); return; }
+  if (LIVE.ws) { setStatus('Stop the live conversation first.', true); return; }
+  if (CALL.invite) { startCall(CALL.invite, 'callee'); return; }
+  startCall(newCode(), 'caller');
+};
 
 // ---------- learn: saved lines as flashcards ----------
 // A card holds both sides of one line. Review spacing is a simple Leitner box: right answers wait longer.
@@ -581,7 +693,7 @@ function cardHTML(h, withMeta) {
 }
 function liveCardHTML(h) {
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `<div class="card"><div class="meta"><span>${h.zir ? '📺' : '💬'} ${when}</span><span>${h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
+  return `<div class="card"><div class="meta"><span>${h.call ? '📞' : h.zir ? '📺' : '💬'} ${when}</span><span>${h.call ? 'Call' : h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
     ${h.lines.map((l, i) => `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
@@ -592,14 +704,19 @@ function render() {
     m.innerHTML = H.length ? cardHTML(H[0], false) + (H[1] ? '<div class="fine" style="margin:4px 2px 10px">Earlier</div>' + H.slice(1, 4).map((h) => cardHTML(h, true)).join('') : '')
       : `<div class="empty"><b>Speak Persian or English</b>Tap the mic, talk, then tap again. You get Persian, Finglish and English. Use 📎 for a voice note saved from WhatsApp or Telegram.</div>`;
   } else if (tab === 'live') {
+    $('call').textContent = CALL.on ? '📨' : '📞';
+    $('call').style.visibility = CALL.on && (CALL.role !== 'caller' || CALL.peer) ? 'hidden' : '';
     const lines = LIVE.lines.map((l, i) => lineHTML(l, i, false));
     const o = LIVE.open;
     if (o || LIVE.pendO || LIVE.pendT) {
       const lang = (o && o.lang) || LIVE.pendLang || 'fa';
-      lines.push(lineHTML({ lang: lang === 'en' ? 'en' : 'fa', orig: ((o && o.orig) || '') + LIVE.pendO, tr: (o && o.tr) || '' }, -1, true));
+      lines.push(lineHTML({ lang: lang === 'en' ? 'en' : 'fa', who: CALL.on ? 'me' : '', orig: ((o && o.orig) || '') + LIVE.pendO, tr: (o && o.tr) || '' }, -1, true));
     }
+    const t = CALL.on && CALL.theirOpen;
+    if (t) lines.push(lineHTML({ lang: t.lang === 'en' ? 'en' : 'fa', who: 'them', orig: t.orig, tr: t.tr }, -1, true, ''));
+    if (!lines.length && (CALL.on || CALL.invite)) { m.innerHTML = callCardHTML(); return; }
     m.innerHTML = lines.length ? lines.join('') + (!LIVE.ws ? `<button class="share" data-share-live="1">Share as text</button>` : '')
-      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.${CAN_ZIR ? '<br><br><b style="font-size:15px;margin:0">📺 Zirnevis (زیرنویس)</b>Watching something in Chrome? Tap 📺, pick the tab, and turn on “Also share tab audio”. You get big live subtitles.' : ''}</div>`;
+      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.<br><br><b style="font-size:15px;margin:0">📞 Call</b>Far apart? Tap 📞 and send the link. You talk over the internet and both see subtitles.${CAN_ZIR ? '<br><br><b style="font-size:15px;margin:0">📺 Zirnevis (زیرنویس)</b>Watching something in Chrome? Tap 📺, pick the tab, and turn on “Also share tab audio”. You get big live subtitles.' : ''}</div>`;
     m.scrollTop = m.scrollHeight;
   } else if (tab === 'learn') {
     m.innerHTML = learnHTML();
@@ -609,6 +726,9 @@ function render() {
 }
 $('main').addEventListener('click', (e) => {
   if (learnClick(e)) return;
+  if (e.target.closest('[data-join]')) { startCall(CALL.invite, 'callee'); return; }
+  if (e.target.closest('[data-invite]')) { shareText(`Join my Goftegoo call, with live Persian and English subtitles: ${callLink(CALL.code)}`); return; }
+  if (e.target.closest('[data-decline]')) { CALL.invite = ''; history.replaceState(null, '', location.pathname); render(); return; }
   const ln = e.target.closest('[data-line]');
   if (ln) { const l = LIVE.lines[+ln.dataset.line]; if (l) speak(l.tr, ln.dataset.lang); return; }
   if (e.target.closest('[data-share-live]')) { shareText(liveText(LIVE.lines)); return; }
@@ -634,7 +754,8 @@ function paintTab() {
   $('foot').style.display = tab === 'history' || tab === 'learn' ? 'none' : '';
   const live = tab === 'live';
   $('inrow').style.display = live ? 'none' : '';
-  $('stopAudio').style.visibility = live ? 'hidden' : '';
+  $('stopAudio').style.display = live ? 'none' : '';
+  $('call').style.display = live ? '' : 'none';
   $('upload').style.display = live && CAN_ZIR ? 'none' : '';
   $('upload').style.visibility = live ? 'hidden' : '';
   $('zir').style.display = live && CAN_ZIR ? '' : 'none';

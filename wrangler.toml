@@ -7,10 +7,20 @@ compatibility_flags = ["nodejs_compat"]
 directory = "./public"
 binding = "ASSETS"
 
+# Call rooms: one small Durable Object per call passes setup messages and subtitles between two phones.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CallRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CallRoom"]
+
 # Secrets (set with `npx wrangler secret put NAME`, never commit them):
 #   SONIOX_API_KEY     Soniox: listening (live + clips) and read-aloud
 #   ANTHROPIC_API_KEY  Claude: translating clips
 #   APP_CODE           a short access code so only family can use your credits
+#   TURN_KEY_ID, TURN_KEY_TOKEN  optional: Cloudflare Realtime TURN key, helps calls connect on mobile data
 # Optional plain vars to try other models without code changes:
 # [vars]
 # STT_MODEL = "stt-async-v6"
@@ -19,5 +29,10 @@ binding = "ASSETS"
 # TTS_MODEL = "tts-rt-v2"
 # TTS_VOICE = "Adrian"
 
-# Worker Previews: Cloudflare builds a preview for each PR with `wrangler preview`, which needs this block. It can stay empty.
+# Worker Previews: Cloudflare builds a preview for each PR with `wrangler preview`, which needs this block.
 [previews]
+
+# Previews get their own call rooms, separate from the live app.
+[[previews.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "CallRoom"
