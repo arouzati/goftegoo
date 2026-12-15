@@ -1,0 +1,20 @@
+name = "goftegoo"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Secrets (set with `npx wrangler secret put NAME`, never commit them):
+#   OPENAI_API_KEY     OpenAI: listening to clips, reading lines out loud
+#   ANTHROPIC_API_KEY  Claude: translation
+#   SONIOX_API_KEY     Soniox: live conversation
+#   APP_CODE           a short access code so only family can use your credits
+# Optional plain vars to try other models without code changes:
+# [vars]
+# STT_MODEL = "gpt-transcribe"
+# TEXT_MODEL = "claude-opus-5-5"   # or "claude-sonnet-5-5" to spend less
+# LIVE_MODEL = "stt-rt-v6"
+# TTS_MODEL = "gpt-4o-mini-tts"
