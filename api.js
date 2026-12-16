@@ -32,6 +32,33 @@ export async function handleApi(request, env) {
   }
 }
 
+// ---------- calls ----------
+// A WebSocket can't send headers, so the access code rides in the URL (?c=).
+export function roomCheck(url, request, env) {
+  if (request.headers.get('upgrade') !== 'websocket') return json({ error: 'Use a WebSocket.' }, 426);
+  if (env.APP_CODE && url.searchParams.get('c') !== env.APP_CODE) return json({ error: 'bad_code', message: 'Wrong or missing access code.' }, 401);
+  if (!/^\/api\/room\/[A-Za-z0-9]{4,12}$/.test(url.pathname)) return json({ error: 'bad_room' }, 400);
+  return null;
+}
+// Addresses the two phones use to reach each other. STUN is enough on most Wi-Fi.
+// On mobile data a relay (TURN) is often needed: set TURN_KEY_ID and TURN_KEY_TOKEN (Cloudflare Realtime TURN).
+export async function iceServers(request, env) {
+  if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
+  if (env.APP_CODE && request.headers.get('x-app-code') !== env.APP_CODE) return json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
+  const stun = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+  if (env.MOCK || !env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return json({ iceServers: stun, relay: false });
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.TURN_KEY_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ttl: 4 * 3600 }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !Array.isArray(d.iceServers)) return json({ iceServers: stun, relay: false });
+    return json({ iceServers: d.iceServers, relay: true });
+  } catch { return json({ iceServers: stun, relay: false }); }
+}
+
 // ---------- speech to text ----------
 async function transcribe(request, env) {
   const form = await request.formData();
