@@ -7,17 +7,30 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Goftegoo">
 <meta name="theme-color" content="#16181c">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Goftegoo</title>
 <style>
-:root{--bg:#16181c;--card:#20232a;--line:#2d3139;--txt:#e6e6e6;--dim:#9aa0a8;--acc:#26b2b2;--acc2:#14868e;--gold:#d6a442;--red:#e0605a}
+:root{--bg:#16181c;--card:#20232a;--line:#2d3139;--txt:#e6e6e6;--dim:#9aa0a8;--acc:#26b2b2;--acc2:#14868e;--gold:#d6a442;--red:#e0605a;
+--them:#1b1e23;--themTxt:#e8e9ec;--me:#16292b;--meTxt:#e8e9ec;--fing:#5fcaca;--mark:transparent;--snd:#9fd8d8;--noteBg:#d6a44214;--noteTxt:#e8d6ad;--strong:#fff;
+--hdr:transparent;--hdrLine:transparent;--title:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;--faFont:Vazirmatn,"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif;--mic:#26b2b2;--micTxt:#0d1b1c;--fingFont:Newsreader,Georgia,serif}
+/* Looks (Settings > Look). Only colours and fonts change; the layout is shared. */
+html[data-look=lapis]{--bg:#13286a;--card:#183480;--line:#2b4796;--txt:#f6eedc;--dim:#c9c3b4;--acc:#26b2b2;--acc2:#14868e;
+--them:#26b2b2;--themTxt:#0d2340;--me:#f6eedc;--meTxt:#183480;--fing:currentColor;--mark:#f6eedc66;--snd:currentColor;--noteBg:#183480;--noteTxt:#f6eedc;--strong:#f6eedc;
+--hdr:#183480 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M20 0l6 14 14 6-14 6-6 14-6-14L0 20l14-6z' fill='none' stroke='%2326b2b2' stroke-opacity='.15'/></svg>");--hdrLine:#d6a442;
+--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#d6a442;--micTxt:#183480}
+html[data-look=daftar]{--bg:#f6eedc;--card:#fffaf0;--line:#e3d9c3;--txt:#1b2a55;--dim:#6b7393;--acc:#14868e;--acc2:#183480;
+--them:#fffdf7;--themTxt:#1b2a55;--me:#e4efec;--meTxt:#1b2a55;--fing:#8a5f12;--mark:#d6a44240;--snd:#14868e;--noteBg:#fff3d6;--noteTxt:#5a4210;--strong:#1b2a55;
+--hdr:transparent;--hdrLine:#1b2a5522;--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#183480;--micTxt:#f6eedc}
+html[data-look=daftar] .line{box-shadow:0 1px 0 #1b2a5512,0 0 0 1px #1b2a550d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Tahoma,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 0}
-header{display:flex;align-items:center;gap:10px;padding:12px 16px}
-header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
-header h1 span{color:var(--acc);font-weight:600;margin-left:6px}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--hdr);border-bottom:2px solid var(--hdrLine);margin-bottom:8px}
+header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px;font-family:var(--title)}
+header h1 span{color:var(--acc);font-weight:500;margin-left:8px;font-family:var(--faFont);font-size:19px}
 header .sp{flex:1}
 .ib{background:none;border:0;color:var(--dim);font-size:22px;padding:6px;cursor:pointer}
 nav{display:flex;margin:0 16px 8px;background:var(--card);border-radius:10px;padding:3px}
@@ -31,14 +44,15 @@ main{flex:1;overflow-y:auto;padding:4px 16px 16px}
 .row:first-of-type{border-top:0}
 .row .lab{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);width:58px;flex:none;padding-top:4px}
 .row .val{flex:1;white-space:pre-wrap;word-break:break-word}
-.fa{direction:rtl;text-align:right;font-size:20px;line-height:1.7;font-family:"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif}
-.fing{color:#c9cdd3;font-style:italic}
+.fa{direction:rtl;text-align:right;font-size:20px;line-height:1.7;font-family:var(--faFont)}
+.fing{color:var(--fing);font-style:italic;font-family:var(--fingFont);font-size:1.06em}
+.fing .mk{background:linear-gradient(transparent 60%,var(--mark) 60%)}
 .play{flex:none;background:var(--line);border:0;color:var(--txt);width:34px;height:34px;border-radius:50%;font-size:14px;cursor:pointer}
-.note{margin-top:8px;padding:10px 12px;border-left:3px solid var(--gold);background:#2a2720;border-radius:6px;font-size:14px;color:#e8dcc0}
+.note{margin-top:8px;padding:10px 12px;border-left:3px solid var(--gold);background:var(--noteBg);border-radius:6px;font-size:14px;color:var(--noteTxt)}
 .meta{display:flex;gap:10px;font-size:12px;color:var(--dim);margin-bottom:4px}
 .meta .x{margin-left:auto;cursor:pointer}
 .bubble{max-width:86%;padding:10px 12px;border-radius:16px;margin:8px 0;background:var(--card)}
-.bubble.me{margin-left:auto;background:#1d3b3d}
+.bubble.me{margin-left:auto;background:var(--me);color:var(--meTxt)}
 .bubble .big{font-size:18px}
 .bubble .small{font-size:13px;color:var(--dim);margin-top:4px}
 .bubble .fa.big{font-size:22px}
@@ -47,7 +61,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .inrow textarea{flex:1;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;resize:none;height:44px}
 .inrow button{background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:0 16px;font-size:15px;cursor:pointer}
 .mics{display:flex;align-items:center;justify-content:center;gap:22px}
-.mic{width:76px;height:76px;border-radius:50%;border:0;background:var(--acc);color:#0d1b1c;font-size:30px;cursor:pointer;box-shadow:0 4px 18px #26b2b244;position:relative}
+.mic{width:76px;height:76px;border-radius:50%;border:0;background:var(--mic);color:var(--micTxt);font-size:30px;cursor:pointer;box-shadow:0 4px 18px #26b2b244;position:relative}
 .mic.rec{background:var(--red);box-shadow:0 0 0 0 #e0605a88;animation:pulse 1.2s infinite}
 .mic small{position:absolute;bottom:-20px;left:0;right:0;font-size:12px;color:var(--dim)}
 @keyframes pulse{70%{box-shadow:0 0 0 16px #e0605a00}100%{box-shadow:0 0 0 0 #e0605a00}}
@@ -66,20 +80,26 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .sheet .done{margin-top:18px;width:100%;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:12px;font-size:16px;cursor:pointer}
 .sheet .danger{margin-top:10px;width:100%;background:none;color:var(--red);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px;cursor:pointer}
 .fine{font-size:12px;color:var(--dim);margin-top:12px}
-.line{max-width:90%;padding:10px 12px;border-radius:16px;margin:8px 0;background:var(--card)}
-.line.en{margin-left:auto;background:#1d3b3d}
+.line{max-width:90%;padding:10px 12px;border-radius:18px 18px 18px 6px;margin:10px 0;background:var(--them);color:var(--themTxt)}
+.line.en{margin-left:auto;background:var(--me);color:var(--meTxt);border-radius:18px 18px 6px 18px}
 .line .o{font-size:18px}
 .line .o.fa{font-size:21px}
-.line .tr{font-size:15px;color:#c9cdd3;margin-top:4px;border-top:1px solid #ffffff14;padding-top:4px}
-.line .tr.fa{font-size:17px}
+.line .tr{font-size:15px;opacity:.9;margin-top:4px}
+.line .eng{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-top:5px;margin-top:5px}
+.line .tr.fing{border-top:0;padding-top:0;margin-top:0;opacity:1}
+.line .fa{font-size:22px}
+.line .tr.fa{font-size:21px}
 #main.zir .line .o{font-size:17px;color:var(--dim)}
-#main.zir .line .tr{font-size:26px;line-height:1.45;color:#fff}
+#main.zir .line .tr{font-size:26px;line-height:1.45;color:var(--strong);opacity:1}
 #main.zir .line .tr.fa{font-size:28px}
-.snd{font-size:15px;color:#9fd8d8;direction:rtl;text-align:right;margin-top:3px}
+.snd{font-size:15px;color:var(--snd);opacity:.85;direction:rtl;text-align:right;margin-top:3px}
 .star{background:none;border:0;color:var(--dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
 .star.on{color:var(--gold)}
 .line{position:relative}
-.line .who{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:2px}
+.line .who{font-size:11px;text-transform:uppercase;letter-spacing:.8px;opacity:.6;margin-bottom:2px}
+.line .star{color:inherit;opacity:.55}.line .star.on{color:var(--gold);opacity:1}
+html[data-look=lapis] .line:not(.en) .star.on{color:#0d2340}
+.line .play{background:color-mix(in srgb,currentColor 14%,transparent);color:inherit}
 .invite{background:var(--card);border-radius:16px;padding:22px 18px;margin-top:12vh;text-align:center}
 .invite b{display:block;font-size:19px;margin-bottom:8px}
 .invite .go{margin-top:16px;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;cursor:pointer}
@@ -98,7 +118,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .dir{margin-bottom:10px}
 .saved .row{align-items:center}
 .line .tr .play{width:28px;height:28px;font-size:11px;margin-left:6px;vertical-align:middle}
-.line.pending .o,.line .pend{color:var(--dim)}
+.line.pending{opacity:.65}.line .pend{opacity:.7}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
 .share{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:8px}
 </style>
@@ -134,6 +154,8 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 
 <div class="sheet" id="sheet"><div class="in">
   <h2>Settings</h2>
+  <label>Look</label>
+  <div class="seg" id="look"><button data-v="lapis">Lapis</button><button data-v="night">Night</button><button data-v="daftar">Daftar</button></div>
   <label>Access code</label>
   <input id="code" autocomplete="off" autocapitalize="off" placeholder="Ask Amir for the code">
   <label>Persian style when translating from English</label>
@@ -155,7 +177,7 @@ const KEY = 'goftegoo.v1';
 const MIG = [
   (s) => { s.cards = []; return s; }, // ver 1 -> 2: saved lines to learn (flashcards)
 ];
-const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa' }, history: [], cards: [] });
+const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', look: 'lapis' }, history: [], cards: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -494,10 +516,12 @@ function lineHTML(l, i, pending, pendT = LIVE.pendT) {
   const snd = l.snd && S.settings.sounds ? `<div class="snd" lang="fa">${esc(l.snd)}</div>` : '';
   const star = !pending && i >= 0 && !LIVE.ws ? starHTML(liveCard(l), `data-learn-line="${i}"`) : '';
   const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
+  // Same order for every line, whoever spoke: Persian, Finglish, English.
+  const orig = `<div class="o ${fa ? 'fa' : 'eng'}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>`;
+  const trn = l.tr || pending ? `<div class="tr ${trFa ? 'fa' : 'eng'}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : '';
+  const fing = l.fing && S.settings.finglish ? `<div class="tr fing"><span class="mk">${esc(l.fing)}</span></div>` : '';
   return `<div class="line ${side} ${pending ? 'pending' : ''}">${star}${l.who ? `<div class="who">${l.who === 'me' ? 'You' : 'Them'}</div>` : ''}
-    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>${fa ? '' : snd}
-    ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
-    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : ''}${fa ? snd : ''}
+    ${fa ? orig : trn}${fing}${fa ? trn : orig}${snd}
   </div>`;
 }
 function liveText(lines) {
@@ -764,6 +788,13 @@ function paintTab() {
 }
 
 // ---------- settings ----------
+const LOOKS = { lapis: '#183480', night: '#16181c', daftar: '#f6eedc' };
+function applyLook() {
+  const l = LOOKS[S.settings.look] ? S.settings.look : 'lapis';
+  document.documentElement.dataset.look = l;
+  document.querySelector('meta[name=theme-color]').content = LOOKS[l];
+}
+applyLook();
 function seg(id, get, set) {
   const el = $(id);
   const paint = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === get()));
@@ -777,6 +808,7 @@ $('wipe').onclick = (e) => {
   if (e.target.dataset.armed) { S.history = []; save(); render(); e.target.textContent = 'Clear history'; delete e.target.dataset.armed; return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Tap again to clear all history';
 };
+seg('look', () => S.settings.look, (v) => { S.settings.look = v; applyLook(); });
 seg('style', () => S.settings.style, (v) => S.settings.style = v);
 seg('fing', () => S.settings.finglish ? '1' : '0', (v) => S.settings.finglish = v === '1');
 seg('snd', () => S.settings.sounds ? '1' : '0', (v) => S.settings.sounds = v === '1');
