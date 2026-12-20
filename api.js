@@ -18,7 +18,7 @@ export async function handleApi(request, env) {
   if (env.APP_CODE && request.headers.get('x-app-code') !== env.APP_CODE) {
     return json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
   }
-  const need = { '/api/transcribe': 'SONIOX_API_KEY', '/api/speak': 'SONIOX_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/finglish': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
+  const need = { '/api/transcribe': 'SONIOX_API_KEY', '/api/speak': 'SONIOX_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/finglish': 'ANTHROPIC_API_KEY', '/api/polish': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
   if (!need) return json({ error: 'not_found' }, 404);
   if (!env.MOCK && !env[need]) return json({ error: 'no_key', message: `Server is missing ${need}.` }, 500);
   try {
@@ -26,6 +26,7 @@ export async function handleApi(request, env) {
     if (path === '/api/translate') return await translate(request, env);
     if (path === '/api/speak') return await speak(request, env);
     if (path === '/api/finglish') return await finglish(request, env);
+    if (path === '/api/polish') return await polish(request, env);
     return await liveKey(env);
   } catch (e) {
     return json({ error: 'server', message: String(e && e.message || e) }, 502);
@@ -220,6 +221,69 @@ async function finglish(request, env) {
   try { out = JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('') || '{}'); } catch {}
   const f = Array.isArray(out.finglish) ? out.finglish : [], so = Array.isArray(out.sounds) ? out.sounds : [];
   return json({ finglish: lines.map((_, i) => String(f[i] || '')), sounds: lines.map((_, i) => String(so[i] || '')) });
+}
+
+// ---------- cleanup of a finished live conversation ----------
+// Claude reads the whole conversation and, for each line: fixes clear mishearings, rejoins a sentence the
+// listener cut in two, redoes the translation with full context, and adds Finglish and English sounds.
+// Long conversations go in chunks of CHUNK lines, in parallel; each chunk still sees the whole conversation.
+const CHUNK = 30;
+const POLISH_SYSTEM = `You clean up a live speech-to-text transcript of a spoken conversation, usually an Iranian family or friends talking in Persian (Farsi) and English, often switching language mid-sentence.
+The recogniser makes mistakes. Common ones: Persian words or names heard as odd English ("Share me in Syria", "R-O-M-I-D"), a sentence cut into two lines where the speaker switched language (the next line then starts with "?" or the rest of the sentence), and translations attached to the wrong line.
+You get the whole conversation, numbered, with speaker numbers when known, and a list of names the user expects. Return one entry for each line in the requested range, in order:
+- "text": what the person actually said, in their own words and their own mix of languages. Fix only clear recognition mistakes, using the conversation and the names list (spell names as the list does; write Persian that was heard as nonsense English in Persian script). Keep filler words. If you are not sure, keep the line exactly as it is.
+- "lang": "fa" if the line is mostly Persian, else "en".
+- "translation": the whole line in the other language (natural spoken Tehrani Persian, or natural English), using the conversation for context. Translate idioms and taarof by meaning.
+- "finglish": the Persian side (the text if lang is fa, else the translation) in Latin letters the way Iranians actually text it (e.g. "salam, khoobi?"), not academic transliteration.
+- "sounds": the English side (the text if lang is en, else the translation) written in Persian letters the way it sounds, so a Persian speaker can say it (e.g. "How are you?" -> "هاو آر یو؟").
+- "drop": false, except: when a line is clearly the unfinished rest of the line just before it, by the same speaker, put the joined sentence in the earlier line's fields and give this line "drop": true with the other fields "". Never join lines from different speakers. The first line of the range is never dropped.`;
+
+async function polish(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 300).map((l) => ({
+    lang: l && l.lang === 'en' ? 'en' : 'fa', orig: String((l && l.orig) || '').slice(0, 2000), tr: String((l && l.tr) || '').slice(0, 2000), speaker: String((l && l.speaker) || '').slice(0, 10),
+  }));
+  const names = (Array.isArray(body.names) ? body.names : []).slice(0, 100).map((n) => String(n).slice(0, 60)).filter(Boolean);
+  if (!lines.length) return json({ lines: [] });
+  if (env.MOCK) {
+    // Rejoin a line that starts with "?" onto the one before, like the real cleanup does.
+    return json({ lines: lines.map((l, i) => {
+      const next = lines[i + 1], joinNext = next && /^\s*[?؟]/.test(next.orig);
+      if (i > 0 && /^\s*[?؟]/.test(l.orig)) return { text: '', lang: l.lang, translation: '', finglish: '', sounds: '', drop: true };
+      const text = joinNext ? l.orig + next.orig.trim() : l.orig;
+      return { text, lang: l.lang, translation: l.tr || 'mock translation', finglish: l.lang === 'fa' ? 'finglish: ' + text.length : 'fing', sounds: 'صدا', drop: false };
+    }) });
+  }
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const transcript = lines.map((l, i) => `${i + 1}.${l.speaker ? ` [speaker ${l.speaker}]` : ''} (${l.lang}) ${l.orig}\n   heard translation: ${l.tr}`).join('\n');
+  const item = {
+    type: 'object',
+    properties: { text: { type: 'string' }, lang: { type: 'string', enum: ['fa', 'en'] }, translation: { type: 'string' }, finglish: { type: 'string' }, sounds: { type: 'string' }, drop: { type: 'boolean' } },
+    required: ['text', 'lang', 'translation', 'finglish', 'sounds', 'drop'], additionalProperties: false,
+  };
+  const chunk = async (a, b) => {
+    const msg = await client.beta.messages.create({
+      model: env.TEXT_MODEL || 'claude-opus-5-5',
+      max_tokens: 16000,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', properties: { lines: { type: 'array', items: item } }, required: ['lines'], additionalProperties: false } } },
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: POLISH_SYSTEM,
+      messages: [{ role: 'user', content: `Names to expect: ${names.join(', ') || '(none)'}\n\nConversation:\n${transcript}\n\nReturn exactly ${b - a} entries, for lines ${a + 1} to ${b}.` }],
+    });
+    let out = {};
+    try { out = JSON.parse(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join('') || '{}'); } catch {}
+    const got = Array.isArray(out.lines) ? out.lines : [];
+    if (got.length !== b - a) throw new Error(`Cleanup returned ${got.length} lines for ${b - a}.`);
+    return got.map((r, k) => ({
+      text: String(r.text || ''), lang: r.lang === 'en' ? 'en' : 'fa', translation: String(r.translation || ''),
+      finglish: String(r.finglish || ''), sounds: String(r.sounds || ''), drop: k > 0 && r.drop === true,
+    }));
+  };
+  const ranges = [];
+  for (let a = 0; a < lines.length; a += CHUNK) ranges.push([a, Math.min(a + CHUNK, lines.length)]);
+  const parts = await Promise.all(ranges.map(([a, b]) => chunk(a, b)));
+  return json({ lines: parts.flat() });
 }
 
 // ---------- live conversation: short-lived Soniox key ----------
