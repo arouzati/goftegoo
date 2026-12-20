@@ -98,6 +98,9 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .dir{margin-bottom:10px}
 .saved .row{align-items:center}
 .line .tr .play{width:28px;height:28px;font-size:11px;margin-left:6px;vertical-align:middle}
+.play.mini{width:26px;height:26px;font-size:10px;margin:0 6px;vertical-align:middle;line-height:26px;padding:0}
+#sayPick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));z-index:8;display:none;border:0;border-radius:22px;padding:12px 20px;font-size:16px;background:var(--acc2);color:#fff;box-shadow:0 6px 20px #0008;max-width:86vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#sayPick.on{display:block}
 .line.pending .o,.line .pend{color:var(--dim)}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
 .share{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:8px}
@@ -216,6 +219,38 @@ async function speak(text, lang) {
   } catch (e) { setStatus(e.message || 'Could not play audio.', true); }
 }
 $('stopAudio').onclick = () => { player.pause(); };
+
+// ---------- hear a word or phrase: select text, tap the button that appears ----------
+// Works anywhere in the app. Persian letters are read in Persian, the rest in English.
+// Finglish and "sounds" lines are skipped: they are spelling aids, not real text to read.
+const FA_RE = /[\u0600-\u06FF]/;
+const pick = { text: '', lang: '', hold: false, timer: 0 };
+const pickBtn = document.createElement('button');
+pickBtn.id = 'sayPick';
+document.body.appendChild(pickBtn);
+function pickHide() { pick.text = ''; pickBtn.classList.remove('on'); }
+document.addEventListener('selectionchange', () => {
+  const sel = document.getSelection();
+  const text = sel && !sel.isCollapsed ? sel.toString().replace(/\s+/g, ' ').trim().replace(/^[\s.,!?;:"'()«»،؛؟…—-]+|[\s.,!?;:"'()«»،؛؟…—-]+$/g, '') : '';
+  const node = sel && sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  const ok = text && text.length <= 300 && node && node.closest('#main') && !node.closest('.fing,.snd,input,textarea');
+  clearTimeout(pick.timer);
+  if (ok) {
+    pick.text = text; pick.lang = FA_RE.test(text) ? 'fa' : 'en';
+    pickBtn.textContent = `▶ ${pick.lang === 'fa' ? 'Hear in Persian' : 'Hear in English'}: ${text}`;
+    pickBtn.classList.add('on');
+  } else if (!pick.hold) {
+    // Tapping the button clears the selection first, so wait before hiding it.
+    pick.timer = setTimeout(pickHide, 1500);
+  }
+});
+pickBtn.addEventListener('touchstart', () => { pick.hold = true; clearTimeout(pick.timer); }, { passive: true });
+pickBtn.addEventListener('mousedown', (e) => { e.preventDefault(); pick.hold = true; clearTimeout(pick.timer); });
+pickBtn.addEventListener('click', () => {
+  pick.hold = false;
+  if (pick.text) speak(pick.text, pick.lang);
+  pick.timer = setTimeout(pickHide, 4000);
+});
 
 // ---------- the pipeline: audio or text -> transcript -> translation ----------
 async function runAudio(blob, filename) {
@@ -691,10 +726,12 @@ function cardHTML(h, withMeta) {
     <div style="display:flex;gap:8px;align-items:center"><button class="share" data-share-clip="${h.id}">Share</button>${starHTML(clipCard(h), `data-learn-clip="${h.id}"`, true)}</div>
   </div>`;
 }
+// Small ▶ after a history line's text: hear it in that language.
+const histPlay = (h, i, lang) => `<button class="play mini" data-hsay="${h.id}:${i}:${lang}" aria-label="Play ${lang === 'fa' ? 'Persian' : 'English'}">▶</button>`;
 function liveCardHTML(h) {
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card"><div class="meta"><span>${h.call ? '📞' : h.zir ? '📺' : '💬'} ${when}</span><span>${h.call ? 'Call' : h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
-    ${h.lines.map((l, i) => `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
+    ${h.lines.map((l, i) => `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${histPlay(h, i, l.lang === 'en' ? 'en' : 'fa')}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}${l.tr ? histPlay(h, i, l.lang === 'en' ? 'fa' : 'en') : ''}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
@@ -736,6 +773,13 @@ $('main').addEventListener('click', (e) => {
   if (sc) { const h = S.history.find((x) => String(x.id) === sc.dataset.shareClip); if (h) shareText([h.persian, h.finglish, h.english, S.settings.sounds && h.english_sound, h.note].filter(Boolean).join('\n')); return; }
   const sh = e.target.closest('[data-share]');
   if (sh) { const h = S.history.find((x) => String(x.id) === sh.dataset.share); if (h) shareText(liveText(h.lines)); return; }
+  const hs = e.target.closest('[data-hsay]');
+  if (hs) {
+    const [id, i, lang] = hs.dataset.hsay.split(':');
+    const h = S.history.find((x) => String(x.id) === id), l = h && h.lines && h.lines[+i];
+    if (l) speak(lang === 'fa' ? persianOf(l) : englishOf(l), lang);
+    return;
+  }
   const p = e.target.closest('[data-say]');
   if (p) {
     const h = S.history.find((x) => String(x.id) === p.dataset.id);
