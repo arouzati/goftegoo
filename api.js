@@ -132,9 +132,9 @@ function systemPrompt(style) {
 The input is a transcript or typed text. It may be colloquial Tehrani Persian, Finglish (Persian typed in Latin letters, e.g. "chetori azizam"), English, or a mix.
 Fill in these fields:
 - "source": "fa" if the input is mainly Persian or Finglish, else "en".
-- "persian": if source is fa, the input cleanly written in Persian script. Fix obvious speech-to-text mistakes but keep the speaker's own colloquial words. If source is en, translate it into ${target}.
+- "persian": if source is fa, the input cleanly written in Persian script. Fix obvious speech-to-text mistakes but keep the speaker's own colloquial words. If source is en, translate it faithfully into ${target}: keep every person, object, place and number, and do not add, drop or reinterpret meaning.
 - "finglish": the "persian" line in Latin letters the way Iranians actually text it (e.g. "salam, khoobi? che khabar?"), not academic transliteration.
-- "english": natural English a native speaker would say, keeping tone and warmth. Translate idioms and taarof by meaning, not word for word.
+- "english": natural English a native speaker would say, keeping tone and warmth. Be faithful: keep every person, object, place and number, and do not add, drop or reinterpret meaning. Only idioms and taarof are translated by meaning, not word for word.
 - "english_sound": the "english" line written in Persian letters the way it sounds, so a Persian speaker can say it out loud (e.g. "How are you?" -> "هاو آر یو؟"). Simple, common spellings, not phonetic symbols.
 - "note": one short plain-English sentence explaining an idiom, taarof, or cultural meaning if there is one worth knowing; otherwise "".`;
 }
@@ -229,11 +229,11 @@ async function finglish(request, env) {
 // Long conversations go in chunks of CHUNK lines, in parallel; each chunk still sees the whole conversation.
 const CHUNK = 30;
 const POLISH_SYSTEM = `You clean up a live speech-to-text transcript of a spoken conversation, usually an Iranian family or friends talking in Persian (Farsi) and English, often switching language mid-sentence.
-The recogniser makes mistakes. Common ones: Persian words or names heard as odd English ("Share me in Syria", "R-O-M-I-D"), a sentence cut into two lines where the speaker switched language (the next line then starts with "?" or the rest of the sentence), and translations attached to the wrong line.
+The recogniser makes mistakes. Common ones: Persian words or names heard as odd English ("Share me in Syria", "R-O-M-I-D"), English heard as a similar-sounding phrase that makes no sense ("Thank you for the coffee table, Grandma. If it's perfectly." was really "...It fits perfectly."), a sentence cut into two lines where the speaker switched language (the next line then starts with "?" or the rest of the sentence), and translations attached to the wrong line.
 You get the whole conversation, numbered, with speaker numbers when known, and a list of names the user expects. Return one entry for each line in the requested range, in order:
-- "text": what the person actually said, in their own words and their own mix of languages. Fix only clear recognition mistakes, using the conversation and the names list (spell names as the list does; write Persian that was heard as nonsense English in Persian script). Keep filler words. If you are not sure, keep the line exactly as it is.
+- "text": what the person actually said, in their own words and their own mix of languages. Fix only clear recognition mistakes, using the conversation and the names list (spell names as the list does; write Persian that was heard as nonsense English in Persian script). Keep filler words. When words make no sense as heard and a similar-sounding phrase fits the conversation, use that phrase. When a line makes sense as heard, keep it exactly as it is.
 - "lang": "fa" if the line is mostly Persian, else "en".
-- "translation": the whole line in the other language (natural spoken Tehrani Persian, or natural English), using the conversation for context. Translate idioms and taarof by meaning.
+- "translation": the whole line, after your fixes, in the other language: natural spoken Tehrani Persian, or natural English. Be faithful. Say what the speaker said, with every person, object, place and number in it ("coffee table" is "میز جلومبلی", not "dinner table"). Do not add, drop or reinterpret meaning. Only idioms and taarof are translated by meaning instead of word for word. Ignore the "heard translation"; it is often wrong.
 - "finglish": the Persian side (the text if lang is fa, else the translation) in Latin letters the way Iranians actually text it (e.g. "salam, khoobi?"), not academic transliteration.
 - "sounds": the English side (the text if lang is en, else the translation) written in Persian letters the way it sounds, so a Persian speaker can say it (e.g. "How are you?" -> "هاو آر یو؟").
 - "drop": false, except: when a line is clearly the unfinished rest of the line just before it, by the same speaker, put the joined sentence in the earlier line's fields and give this line "drop": true with the other fields "". Never join lines from different speakers. The first line of the range is never dropped.`;
