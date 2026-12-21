@@ -7,17 +7,30 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Goftegoo">
 <meta name="theme-color" content="#16181c">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Goftegoo</title>
 <style>
-:root{--bg:#16181c;--card:#20232a;--line:#2d3139;--txt:#e6e6e6;--dim:#9aa0a8;--acc:#26b2b2;--acc2:#14868e;--gold:#d6a442;--red:#e0605a}
+:root{--bg:#16181c;--card:#20232a;--line:#2d3139;--txt:#e6e6e6;--dim:#9aa0a8;--acc:#26b2b2;--acc2:#14868e;--gold:#d6a442;--red:#e0605a;
+--them:#1b1e23;--themTxt:#e8e9ec;--me:#16292b;--meTxt:#e8e9ec;--fing:#5fcaca;--mark:transparent;--snd:#9fd8d8;--noteBg:#d6a44214;--noteTxt:#e8d6ad;--strong:#fff;
+--hdr:transparent;--hdrLine:transparent;--title:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;--faFont:Vazirmatn,"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif;--mic:#26b2b2;--micTxt:#0d1b1c;--fingFont:Newsreader,Georgia,serif;--duo:#26b2b2;--tabBg:#121417;--tabOn:#26b2b2}
+/* Looks (Settings > Look). Only colours and fonts change; the layout is shared. */
+html[data-look=lapis]{--bg:#13286a;--card:#183480;--line:#2b4796;--txt:#f6eedc;--dim:#c9c3b4;--acc:#26b2b2;--acc2:#14868e;
+--them:#26b2b2;--themTxt:#0d2340;--me:#f6eedc;--meTxt:#183480;--fing:currentColor;--mark:#f6eedc66;--snd:currentColor;--noteBg:#183480;--noteTxt:#f6eedc;--strong:#f6eedc;
+--hdr:#183480 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M20 0l6 14 14 6-14 6-6 14-6-14L0 20l14-6z' fill='none' stroke='%2326b2b2' stroke-opacity='.15'/></svg>");--hdrLine:#d6a442;
+--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#d6a442;--micTxt:#183480;--tabBg:#0f2056;--tabOn:#d6a442}
+html[data-look=daftar]{--bg:#f6eedc;--card:#fffaf0;--line:#e3d9c3;--txt:#1b2a55;--dim:#6b7393;--acc:#14868e;--acc2:#183480;
+--them:#fffdf7;--themTxt:#1b2a55;--me:#e4efec;--meTxt:#1b2a55;--fing:#8a5f12;--mark:#d6a44240;--snd:#14868e;--noteBg:#fff3d6;--noteTxt:#5a4210;--strong:#1b2a55;
+--hdr:transparent;--hdrLine:#1b2a5522;--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#183480;--micTxt:#f6eedc;--tabBg:#efe5cf;--tabOn:#183480}
+html[data-look=daftar] .line{box-shadow:0 1px 0 #1b2a5512,0 0 0 1px #1b2a550d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Tahoma,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 0}
-header{display:flex;align-items:center;gap:10px;padding:12px 16px}
-header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
-header h1 span{color:var(--acc);font-weight:600;margin-left:6px}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--hdr);border-bottom:2px solid var(--hdrLine);margin-bottom:8px}
+header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px;font-family:var(--title)}
+header h1 span{color:var(--acc);font-weight:500;margin-left:8px;font-family:var(--faFont);font-size:19px}
 header .sp{flex:1}
 .ib{background:none;border:0;color:var(--dim);font-size:22px;padding:6px;cursor:pointer}
 nav{display:flex;margin:0 16px 8px;background:var(--card);border-radius:10px;padding:3px}
@@ -31,14 +44,15 @@ main{flex:1;overflow-y:auto;padding:4px 16px 16px}
 .row:first-of-type{border-top:0}
 .row .lab{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);width:58px;flex:none;padding-top:4px}
 .row .val{flex:1;white-space:pre-wrap;word-break:break-word}
-.fa{direction:rtl;text-align:right;font-size:20px;line-height:1.7;font-family:"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif}
-.fing{color:#c9cdd3;font-style:italic}
+.fa{direction:rtl;text-align:right;font-size:20px;line-height:1.7;font-family:var(--faFont)}
+.fing{color:var(--fing);font-style:italic;font-family:var(--fingFont);font-size:1.06em}
+.fing .mk{background:linear-gradient(transparent 60%,var(--mark) 60%)}
 .play{flex:none;background:var(--line);border:0;color:var(--txt);width:34px;height:34px;border-radius:50%;font-size:14px;cursor:pointer}
-.note{margin-top:8px;padding:10px 12px;border-left:3px solid var(--gold);background:#2a2720;border-radius:6px;font-size:14px;color:#e8dcc0}
+.note{margin-top:8px;padding:10px 12px;border-left:3px solid var(--gold);background:var(--noteBg);border-radius:6px;font-size:14px;color:var(--noteTxt)}
 .meta{display:flex;gap:10px;font-size:12px;color:var(--dim);margin-bottom:4px}
 .meta .x{margin-left:auto;cursor:pointer}
 .bubble{max-width:86%;padding:10px 12px;border-radius:16px;margin:8px 0;background:var(--card)}
-.bubble.me{margin-left:auto;background:#1d3b3d}
+.bubble.me{margin-left:auto;background:var(--me);color:var(--meTxt)}
 .bubble .big{font-size:18px}
 .bubble .small{font-size:13px;color:var(--dim);margin-top:4px}
 .bubble .fa.big{font-size:22px}
@@ -47,7 +61,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .inrow textarea{flex:1;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;resize:none;height:44px}
 .inrow button{background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:0 16px;font-size:15px;cursor:pointer}
 .mics{display:flex;align-items:center;justify-content:center;gap:22px}
-.mic{width:76px;height:76px;border-radius:50%;border:0;background:var(--acc);color:#0d1b1c;font-size:30px;cursor:pointer;box-shadow:0 4px 18px #26b2b244;position:relative}
+.mic{width:76px;height:76px;border-radius:50%;border:0;background:var(--mic);color:var(--micTxt);font-size:30px;cursor:pointer;box-shadow:0 4px 18px #26b2b244;position:relative}
 .mic.rec{background:var(--red);box-shadow:0 0 0 0 #e0605a88;animation:pulse 1.2s infinite}
 .mic small{position:absolute;bottom:-20px;left:0;right:0;font-size:12px;color:var(--dim)}
 @keyframes pulse{70%{box-shadow:0 0 0 16px #e0605a00}100%{box-shadow:0 0 0 0 #e0605a00}}
@@ -66,20 +80,26 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .sheet .done{margin-top:18px;width:100%;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:12px;font-size:16px;cursor:pointer}
 .sheet .danger{margin-top:10px;width:100%;background:none;color:var(--red);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px;cursor:pointer}
 .fine{font-size:12px;color:var(--dim);margin-top:12px}
-.line{max-width:90%;padding:10px 12px;border-radius:16px;margin:8px 0;background:var(--card)}
-.line.en{margin-left:auto;background:#1d3b3d}
+.line{max-width:90%;padding:10px 12px;border-radius:18px 18px 18px 6px;margin:10px 0;background:var(--them);color:var(--themTxt)}
+.line.en{margin-left:auto;background:var(--me);color:var(--meTxt);border-radius:18px 18px 6px 18px}
 .line .o{font-size:18px}
 .line .o.fa{font-size:21px}
-.line .tr{font-size:15px;color:#c9cdd3;margin-top:4px;border-top:1px solid #ffffff14;padding-top:4px}
-.line .tr.fa{font-size:17px}
+.line .tr{font-size:15px;opacity:.9;margin-top:4px}
+.line .eng{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-top:5px;margin-top:5px}
+.line .tr.fing{border-top:0;padding-top:0;margin-top:0;opacity:1}
+.line .fa{font-size:22px}
+.line .tr.fa{font-size:21px}
 #main.zir .line .o{font-size:17px;color:var(--dim)}
-#main.zir .line .tr{font-size:26px;line-height:1.45;color:#fff}
+#main.zir .line .tr{font-size:26px;line-height:1.45;color:var(--strong);opacity:1}
 #main.zir .line .tr.fa{font-size:28px}
-.snd{font-size:15px;color:#9fd8d8;direction:rtl;text-align:right;margin-top:3px}
+.snd{font-size:15px;color:var(--snd);opacity:.85;direction:rtl;text-align:right;margin-top:3px}
 .star{background:none;border:0;color:var(--dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
 .star.on{color:var(--gold)}
 .line{position:relative}
-.line .who{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:2px}
+.line .who{font-size:11px;text-transform:uppercase;letter-spacing:.8px;opacity:.6;margin-bottom:2px}
+.line .star{color:inherit;opacity:.55}.line .star.on{color:var(--gold);opacity:1}
+html[data-look=lapis] .line:not(.en) .star.on{color:#0d2340}
+.line .play{background:color-mix(in srgb,currentColor 14%,transparent);color:inherit}
 .invite{background:var(--card);border-radius:16px;padding:22px 18px;margin-top:12vh;text-align:center}
 .invite b{display:block;font-size:19px;margin-bottom:8px}
 .invite .go{margin-top:16px;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;cursor:pointer}
@@ -98,22 +118,37 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .dir{margin-bottom:10px}
 .saved .row{align-items:center}
 .line .tr .play{width:28px;height:28px;font-size:11px;margin-left:6px;vertical-align:middle}
-.line.pending .o,.line .pend{color:var(--dim)}
+.line.pending{opacity:.65}.line .pend{opacity:.7}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
 .share{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:8px}
+/* Icons (Duo): outline in currentColor plus a soft fill. */
+.ic{width:1.25em;height:1.25em;display:inline-block;vertical-align:-.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic .d{fill:var(--duo);fill-opacity:.5;stroke:none}
+.on > .ic .d,.star.on .ic .d,.mic .ic .d{fill:currentColor;fill-opacity:1}
+.mic.rec .ic .d{fill-opacity:1}
+.play,.side,.mic,.ib,.star{display:inline-flex;align-items:center;justify-content:center}
+.play .ic{width:16px;height:16px}.side .ic{width:24px;height:24px}.mic .ic{width:34px;height:34px}.ib .ic{width:24px;height:24px}
+.meta .ic{width:15px;height:15px;vertical-align:-3px}
+nav{order:9;display:flex;margin:0;padding:6px 6px calc(4px + env(safe-area-inset-bottom));background:var(--tabBg);border-top:1px solid var(--line);border-radius:0}
+nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:4px;background:none!important;color:var(--dim)}
+nav button .ic{width:24px;height:24px}
+nav button.on{color:var(--tabOn)}
+footer{padding-bottom:10px}
+.line:has(> .star){padding-top:26px}
+.line > .star .ic{width:18px;height:18px}
 </style>
 </head>
 <body>
 <header>
   <h1>Goftegoo<span>گفتگو</span></h1>
   <div class="sp"></div>
-  <button class="ib" id="gear" aria-label="Settings">⚙︎</button>
+  <button class="ib" id="gear" aria-label="Settings"><i data-ic="settings"></i></button>
 </header>
 <nav>
-  <button data-tab="live" class="on">Live</button>
-  <button data-tab="translate">Clips</button>
-  <button data-tab="learn">Learn</button>
-  <button data-tab="history">History</button>
+  <button data-tab="live" class="on"><i data-ic="live"></i>Live</button>
+  <button data-tab="translate"><i data-ic="clips"></i>Clips</button>
+  <button data-tab="learn"><i data-ic="learn"></i>Learn</button>
+  <button data-tab="history"><i data-ic="history"></i>History</button>
 </nav>
 <main id="main"></main>
 <footer id="foot">
@@ -122,11 +157,11 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
     <button id="send">Go</button>
   </div>
   <div class="mics">
-    <button class="side" id="upload" aria-label="Translate an audio file">📎</button>
-    <button class="side" id="zir" aria-label="Zirnevis: live subtitles for a browser tab" title="Zirnevis (زیرنویس): live subtitles for a Chrome tab">📺</button>
-    <button class="mic" id="mic" aria-label="Record">🎙<small id="micLab">Tap to talk</small></button>
-    <button class="side" id="stopAudio" aria-label="Stop audio">■</button>
-    <button class="side" id="call" aria-label="Call someone with live subtitles">📞</button>
+    <button class="side" id="upload" aria-label="Translate an audio file"><i data-ic="attach"></i></button>
+    <button class="side" id="zir" aria-label="Zirnevis: live subtitles for a browser tab" title="Zirnevis (زیرنویس): live subtitles for a Chrome tab"><i data-ic="zirnevis"></i></button>
+    <button class="mic" id="mic" aria-label="Record"><span id="micIc"><i data-ic="mic"></i></span><small id="micLab">Tap to talk</small></button>
+    <button class="side" id="stopAudio" aria-label="Stop audio"><i data-ic="stop"></i></button>
+    <button class="side" id="call" aria-label="Call someone with live subtitles"><i data-ic="call"></i></button>
   </div>
   <div class="status" id="status"></div>
   <input type="file" id="file" accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav,.webm" hidden>
@@ -134,6 +169,8 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 
 <div class="sheet" id="sheet"><div class="in">
   <h2>Settings</h2>
+  <label>Look</label>
+  <div class="seg" id="look"><button data-v="lapis">Lapis</button><button data-v="night">Night</button><button data-v="daftar">Daftar</button></div>
   <label>Access code</label>
   <input id="code" autocomplete="off" autocapitalize="off" placeholder="Ask Amir for the code">
   <label>Persian style when translating from English</label>
@@ -159,7 +196,7 @@ const KEY = 'goftegoo.v1';
 const MIG = [
   (s) => { s.cards = []; return s; }, // ver 1 -> 2: saved lines to learn (flashcards)
 ];
-const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '' }, history: [], cards: [] });
+const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '', look: 'lapis' }, history: [], cards: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -176,6 +213,29 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch { setStatus('Could not save history. Phone storage may be full.', true); }
 }
+
+// ---------- icons (Duo set) ----------
+// [outline, soft fill]. 24px grid. Drawn by ic(); static <i data-ic> tags filled at start.
+const ICONS = {
+  mic: ['<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>', '<rect x="9" y="3" width="6" height="11" rx="3"/>'],
+  stop: ['<rect x="6" y="6" width="12" height="12" rx="3"/>', '<rect x="6" y="6" width="12" height="12" rx="3"/>'],
+  attach: ['<path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-7.6 7.6a1.7 1.7 0 0 1-2.4-2.4l7-7"/>', ''],
+  zirnevis: ['<rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M7 13h6M15 13h2M9 21h6"/>', '<rect x="3" y="4" width="18" height="13" rx="2.5"/>'],
+  call: ['<path d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/>', '<path d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/>'],
+  invite: ['<path d="M21 3L10 14M21 3l-6.5 18-4.5-7-7-4.5z"/>', '<path d="M21 3l-6.5 18-4.5-7-7-4.5z"/>'],
+  settings: ['<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
+  star: ['<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>', '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>'],
+  play: ['<path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z"/>', '<path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z"/>'],
+  close: ['<path d="M6 6l12 12M18 6L6 18"/>', ''],
+  live: ['<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z"/><path d="M8.5 9h7M8.5 12h4"/>', '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z"/>'],
+  clips: ['<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>', ''],
+  learn: ['<rect x="3.5" y="7" width="13" height="13" rx="2"/><path d="M7.5 3.5H18a2.5 2.5 0 0 1 2.5 2.5v10.5"/>', '<rect x="3.5" y="7" width="13" height="13" rx="2"/>'],
+  history: ['<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', '<circle cx="12" cy="12" r="8.5"/>'],
+  typed: ['<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8"/>', '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/>'],
+  done: ['<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>', ''],
+};
+const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k][1] ? `<g class="d">${ICONS[k][1]}</g>` : ''}${ICONS[k][0]}</svg>`;
+document.querySelectorAll('i[data-ic]').forEach((el) => { el.outerHTML = ic(el.dataset.ic); });
 
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -358,7 +418,7 @@ async function startLive(zir = false, callStream = null) {
       await startPcm();
       setBusy(false, LIVE.call ? callStatus() : zir ? 'Zirnevis on. Subtitles for the shared tab. Tap ■ to stop' : 'Listening… tap ■ to stop');
       $('main').classList.toggle('zir', zir);
-      $('mic').classList.add('rec'); $('mic').firstChild.textContent = '■';
+      $('mic').classList.add('rec'); $('micIc').innerHTML = ic('stop');
       LIVE.started = Date.now();
       LIVE.timer = setInterval(() => {
         const s = Math.floor((Date.now() - LIVE.started) / 1000);
@@ -486,7 +546,7 @@ function finishLive() {
   closeLine();
   clearInterval(LIVE.timer); LIVE.timer = null;
   LIVE.ws = null; LIVE.pendO = LIVE.pendT = '';
-  $('mic').classList.remove('rec'); $('mic').firstChild.textContent = '🎙'; $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
+  $('mic').classList.remove('rec'); $('micIc').innerHTML = ic('mic'); $('micLab').textContent = tab === 'live' ? 'Tap to start' : 'Tap to talk';
   setBusy(false);
   const zir = LIVE.zir, call = LIVE.call; LIVE.zir = LIVE.call = false; $('main').classList.remove('zir');
   if (LIVE.lines.length) {
@@ -566,11 +626,13 @@ function lineHTML(l, i, pending, pendT = LIVE.pendT, spk = false) {
   const side = l.who ? (l.who === 'me' ? 'en' : '') : (fa ? '' : 'en');
   const snd = l.snd && S.settings.sounds ? `<div class="snd" lang="fa">${esc(l.snd)}</div>` : '';
   const star = !pending && i >= 0 && !LIVE.ws ? starHTML(liveCard(l), `data-learn-line="${i}"`) : '';
-  const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
+  const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">${ic('play')}</button>` : '';
+  // Same order for every line, whoever spoke: Persian, Finglish, English.
+  const orig = `<div class="o ${fa ? 'fa' : 'eng'}" ${fa ? 'lang="fa"' : ''}>${origHTML(l) || '…'}</div>`;
+  const trn = l.tr || pending ? `<div class="tr ${trFa ? 'fa' : 'eng'}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : '';
+  const fing = l.fing && S.settings.finglish ? `<div class="tr fing"><span class="mk">${esc(l.fing)}</span></div>` : '';
   return `<div class="line ${side} ${pending ? 'pending' : ''}">${star}${l.who ? `<div class="who">${l.who === 'me' ? 'You' : 'Them'}</div>` : spkHTML(l, spk)}
-    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${origHTML(l) || '…'}</div>${fa ? '' : snd}
-    ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
-    ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : ''}${fa ? snd : ''}
+    ${fa ? orig : trn}${fing}${fa ? trn : orig}${snd}
   </div>`;
 }
 function liveText(lines) {
@@ -594,11 +656,11 @@ function newCode() {
 }
 function callSend(m) { try { CALL.sock?.readyState === 1 && CALL.sock.send(JSON.stringify(m)); } catch {} }
 function callStatus() {
-  if (!CALL.peer) return CALL.role === 'caller' ? 'Waiting for them. Tap 📨 to send the link.' : 'Waiting for the other person…';
+  if (!CALL.peer) return CALL.role === 'caller' ? `Waiting for them. Tap ${ic('invite')} to send the link.` : 'Waiting for the other person…';
   return CALL.pc?.connectionState === 'connected' ? 'Connected. Talk normally. Tap ■ to hang up.' : 'Connecting…';
 }
 function callCardHTML() {
-  if (CALL.on) return `<div class="invite"><b>${CALL.peer ? 'Connecting…' : 'Waiting for them to join'}</b>${CALL.role === 'caller' && !CALL.peer ? 'Send them the link. When they open it and tap Join, you can talk.<br><button class="go" data-invite="1">📨 Send link</button>' : ''}<div class="fine">Call code ${esc(CALL.code)}. Headphones stop your phone from hearing the other person twice.</div></div>`;
+  if (CALL.on) return `<div class="invite"><b>${CALL.peer ? 'Connecting…' : 'Waiting for them to join'}</b>${CALL.role === 'caller' && !CALL.peer ? 'Send them the link. When they open it and tap Join, you can talk.<br><button class="go" data-invite="1">' + ic('invite') + ' Send link</button>' : ''}<div class="fine">Call code ${esc(CALL.code)}. Headphones stop your phone from hearing the other person twice.</div></div>`;
   return `<div class="invite"><b>You're invited to a call</b>Talk in Persian or English. You both see what was said, with the translation underneath.<br><button class="go" data-join="1">Join call</button><br><button class="share" data-decline="1" style="margin-top:12px">Not now</button><div class="fine">Call code ${esc(CALL.invite)}${S.settings.code ? '' : '. You need the access code: tap ⚙︎ first.'}</div></div>`;
 }
 async function startCall(code, role) {
@@ -689,7 +751,7 @@ const findCard = (c) => S.cards.find((x) => cardKey(x) === cardKey(c));
 function starHTML(c, attr, labeled) {
   if (!c.fa && !c.en) return '';
   const on = !!findCard(c);
-  return `<button class="star ${on ? 'on' : ''}" ${attr} aria-label="${on ? 'Saved to Learn' : 'Save to Learn'}">${on ? '★' : '☆'}${labeled ? `<small style="font-size:13px;margin-left:4px">${on ? 'Saved' : 'Learn'}</small>` : ''}</button>`;
+  return `<button class="star ${on ? 'on' : ''}" ${attr} aria-label="${on ? 'Saved to Learn' : 'Save to Learn'}">${ic('star')}${labeled ? `<small style="font-size:13px;margin-left:4px">${on ? 'Saved' : 'Learn'}</small>` : ''}</button>`;
 }
 function toggleCard(c) {
   const have = findCard(c);
@@ -700,14 +762,14 @@ function toggleCard(c) {
 let reveal = false;
 const dueCards = () => S.cards.filter((c) => (c.due || 0) <= Date.now()).sort((a, b) => (a.due || 0) - (b.due || 0));
 function learnHTML() {
-  if (!S.cards.length) return `<div class="empty"><b>Nothing saved yet</b>Tap ☆ on any line in Live, Clips or History to save it here. Then practise it as a flashcard, with Finglish, the sound in Persian letters, and read-aloud.</div>`;
+  if (!S.cards.length) return `<div class="empty"><b>Nothing saved yet</b>Tap ${ic('star')} on any line in Live, Clips or History to save it here. Then practise it as a flashcard, with Finglish, the sound in Persian letters, and read-aloud.</div>`;
   const toFa = S.settings.learn !== 'en'; // learning Persian: see English, recall Persian
   const dir = `<div class="seg dir" id="learnDir"><button data-v="fa" class="${toFa ? 'on' : ''}">I'm learning Persian</button><button data-v="en" class="${toFa ? '' : 'on'}">دارم انگلیسی یاد می‌گیرم</button></div>`;
   const due = dueCards(), c = due[0];
   let card;
   if (!c) {
     const next = Math.min(...S.cards.map((x) => x.due || 0));
-    card = `<div class="fc"><div class="q" style="font-size:20px">All done for now 🎉</div><div class="sub">Next card ${new Date(next).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div></div>`;
+    card = `<div class="fc"><div class="q" style="font-size:20px">${ic('done')} All done for now</div><div class="sub">Next card ${new Date(next).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</div></div>`;
   } else {
     const faSide = `<div class="fa" lang="fa">${esc(c.fa)}</div>${c.fing && S.settings.finglish ? `<div class="sub">${esc(c.fing)}</div>` : ''}`;
     const enSide = `<div style="font-size:22px">${esc(c.en)}</div>${c.snd && S.settings.sounds ? `<div class="snd">${esc(c.snd)}</div>` : ''}`;
@@ -716,11 +778,11 @@ function learnHTML() {
     const say = toFa ? 'fa' : 'en';
     card = `<div class="fine" style="text-align:center">${due.length} to review</div>
       <div class="fc" data-flip="1">${q}
-        ${reveal ? `<div class="a">${a} <button class="play" data-learn-say="${say}" style="margin-top:10px">▶</button>${c.note ? `<div class="note" style="text-align:left">${esc(c.note)}</div>` : ''}</div>` : `<div class="sub" style="margin-top:22px">Say it out loud, then tap to check</div>`}
+        ${reveal ? `<div class="a">${a} <button class="play" data-learn-say="${say}" style="margin-top:10px">${ic('play')}</button>${c.note ? `<div class="note" style="text-align:left">${esc(c.note)}</div>` : ''}</div>` : `<div class="sub" style="margin-top:22px">Say it out loud, then tap to check</div>`}
       </div>
       ${reveal ? `<div class="fbtns"><button data-grade="0">Again</button><button class="good" data-grade="1">Got it</button></div>` : ''}`;
   }
-  const list = S.cards.map((x) => `<div class="row"><div class="val"><div class="fa" lang="fa" style="font-size:17px">${esc(x.fa)}</div><div style="font-size:14px;color:var(--dim)">${esc(x.en)}</div></div><span class="x" data-uncard="${x.id}" style="cursor:pointer;color:var(--dim)">✕</span></div>`).join('');
+  const list = S.cards.map((x) => `<div class="row"><div class="val"><div class="fa" lang="fa" style="font-size:17px">${esc(x.fa)}</div><div style="font-size:14px;color:var(--dim)">${esc(x.en)}</div></div><span class="x" data-uncard="${x.id}" style="cursor:pointer;color:var(--dim)">${ic('close')}</span></div>`).join('');
   return dir + card + `<div class="card saved"><div class="meta"><span>Saved lines · ${S.cards.length}</span></div>${list}</div>`;
 }
 function learnClick(e) {
@@ -755,10 +817,10 @@ function cardHTML(h, withMeta) {
   const fing = S.settings.finglish && h.finglish ? `<div class="row"><div class="lab">Finglish</div><div class="val fing">${esc(h.finglish)}</div></div>` : '';
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card">
-    ${withMeta ? `<div class="meta"><span>${h.spoken ? '🎙' : '⌨︎'} ${when}</span><span>${h.source === 'fa' ? 'Persian → English' : 'English → Persian'}</span><span class="x" data-del="${h.id}">✕</span></div>` : ''}
-    <div class="row"><div class="lab">Persian</div><div class="val fa" lang="fa">${esc(h.persian)}</div><button class="play" data-say="fa" data-id="${h.id}">▶</button></div>
+    ${withMeta ? `<div class="meta"><span>${ic(h.spoken ? 'mic' : 'typed')} ${when}</span><span>${h.source === 'fa' ? 'Persian → English' : 'English → Persian'}</span><span class="x" data-del="${h.id}">${ic('close')}</span></div>` : ''}
+    <div class="row"><div class="lab">Persian</div><div class="val fa" lang="fa">${esc(h.persian)}</div><button class="play" data-say="fa" data-id="${h.id}">${ic('play')}</button></div>
     ${fing}
-    <div class="row"><div class="lab">English</div><div class="val">${esc(h.english)}</div><button class="play" data-say="en" data-id="${h.id}">▶</button></div>
+    <div class="row"><div class="lab">English</div><div class="val">${esc(h.english)}</div><button class="play" data-say="en" data-id="${h.id}">${ic('play')}</button></div>
     ${S.settings.sounds && h.english_sound ? `<div class="row"><div class="lab">Sounds</div><div class="val snd" lang="fa">${esc(h.english_sound)}</div></div>` : ''}
     ${h.note ? `<div class="note">${esc(h.note)}</div>` : ''}
     <div style="display:flex;gap:8px;align-items:center"><button class="share" data-share-clip="${h.id}">Share</button>${starHTML(clipCard(h), `data-learn-clip="${h.id}"`, true)}</div>
@@ -767,7 +829,7 @@ function cardHTML(h, withMeta) {
 function liveCardHTML(h) {
   const spk = speakers(h.lines);
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `<div class="card"><div class="meta"><span>${h.call ? '📞' : h.zir ? '📺' : '💬'} ${when}</span><span>${h.call ? 'Call' : h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
+  return `<div class="card"><div class="meta"><span>${ic(h.call ? 'call' : h.zir ? 'zirnevis' : 'live')} ${when}</span><span>${h.call ? 'Call' : h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">${ic('close')}</span></div>
     ${h.lines.map((l, i) => hideLine(l) ? '' : `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${spkHTML(l, spk)}${origHTML(l)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
@@ -776,9 +838,9 @@ function render() {
   const H = S.history;
   if (tab === 'translate') {
     m.innerHTML = H.length ? cardHTML(H[0], false) + (H[1] ? '<div class="fine" style="margin:4px 2px 10px">Earlier</div>' + H.slice(1, 4).map((h) => cardHTML(h, true)).join('') : '')
-      : `<div class="empty"><b>Speak Persian or English</b>Tap the mic, talk, then tap again. You get Persian, Finglish and English. Use 📎 for a voice note saved from WhatsApp or Telegram.</div>`;
+      : `<div class="empty"><b>Speak Persian or English</b>Tap the mic, talk, then tap again. You get Persian, Finglish and English. Use ${ic('attach')} for a voice note saved from WhatsApp or Telegram.</div>`;
   } else if (tab === 'live') {
-    $('call').textContent = CALL.on ? '📨' : '📞';
+    $('call').innerHTML = ic(CALL.on ? 'invite' : 'call');
     $('call').style.visibility = CALL.on && (CALL.role !== 'caller' || CALL.peer) ? 'hidden' : '';
     const spk = speakers(LIVE.lines);
     const lines = LIVE.lines.map((l, i) => lineHTML(l, i, false, undefined, spk)).filter(Boolean);
@@ -791,7 +853,7 @@ function render() {
     if (t) lines.push(lineHTML({ lang: t.lang === 'en' ? 'en' : 'fa', who: 'them', orig: t.orig, tr: t.tr }, -1, true, ''));
     if (!lines.length && (CALL.on || CALL.invite)) { m.innerHTML = callCardHTML(); return; }
     m.innerHTML = lines.length ? lines.join('') + (!LIVE.ws ? `<button class="share" data-share-live="1">Share as text</button>` : '')
-      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.<br><br><b style="font-size:15px;margin:0">📞 Call</b>Far apart? Tap 📞 and send the link. You talk over the internet and both see subtitles.${CAN_ZIR ? '<br><br><b style="font-size:15px;margin:0">📺 Zirnevis (زیرنویس)</b>Watching something in Chrome? Tap 📺, pick the tab, and turn on “Also share tab audio”. You get big live subtitles.' : ''}</div>`;
+      : `<div class="empty"><b>Live conversation</b>Put the phone between you and tap the mic. Speak Persian or English. Each line shows what was said, with the translation underneath.<br><br><b style="font-size:15px;margin:0">${ic('call')} Call</b>Far apart? Tap ${ic('call')} and send the link. You talk over the internet and both see subtitles.${CAN_ZIR ? '<br><br><b style="font-size:15px;margin:0">' + ic('zirnevis') + ' Zirnevis (زیرنویس)</b>Watching something in Chrome? Tap ' + ic('zirnevis') + ', pick the tab, and turn on “Also share tab audio”. You get big live subtitles.' : ''}</div>`;
     m.scrollTop = m.scrollHeight;
   } else if (tab === 'learn') {
     m.innerHTML = learnHTML();
@@ -839,6 +901,13 @@ function paintTab() {
 }
 
 // ---------- settings ----------
+const LOOKS = { lapis: '#183480', night: '#16181c', daftar: '#f6eedc' };
+function applyLook() {
+  const l = LOOKS[S.settings.look] ? S.settings.look : 'lapis';
+  document.documentElement.dataset.look = l;
+  document.querySelector('meta[name=theme-color]').content = LOOKS[l];
+}
+applyLook();
 function seg(id, get, set) {
   const el = $(id);
   const paint = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === get()));
@@ -852,6 +921,7 @@ $('wipe').onclick = (e) => {
   if (e.target.dataset.armed) { S.history = []; save(); render(); e.target.textContent = 'Clear history'; delete e.target.dataset.armed; return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Tap again to clear all history';
 };
+seg('look', () => S.settings.look, (v) => { S.settings.look = v; applyLook(); });
 seg('style', () => S.settings.style, (v) => S.settings.style = v);
 seg('fing', () => S.settings.finglish ? '1' : '0', (v) => S.settings.finglish = v === '1');
 seg('snd', () => S.settings.sounds ? '1' : '0', (v) => S.settings.sounds = v === '1');
