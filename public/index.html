@@ -28,6 +28,9 @@ html[data-look=daftar] .line{box-shadow:0 1px 0 #1b2a5512,0 0 0 1px #1b2a550d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Tahoma,sans-serif}
 body{display:flex;flex-direction:column;position:fixed;inset:0;padding:0}
+/* iOS 26+ home-screen apps can leave a strip under the page that the page can't lay out into
+   (WebKit bugs 313800, 336512). Paint the page behind it the tab-bar colour so the strip reads as part of the tab bar. */
+html{background:var(--tabBg)}body{background:var(--bg)}
 header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;background:var(--hdr);border-bottom:2px solid var(--hdrLine);margin-bottom:8px}
 header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px;font-family:var(--title)}
 header h1 span{color:var(--acc);font-weight:500;margin-left:8px;font-family:var(--faFont);font-size:19px}
