@@ -30,7 +30,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1
 body{display:flex;flex-direction:column;position:fixed;inset:0;padding:0}
 /* iOS 26+ home-screen apps can leave a strip under the page that the page can't lay out into
    (WebKit bugs 313800, 336512). Paint the page behind it the tab-bar colour so the strip reads as part of the tab bar. */
-html{background:var(--tabBg)}body{background:var(--bg)}
+html{background:var(--tabBg);overflow:hidden}body{background:var(--bg);overflow:hidden;touch-action:pan-y}
 header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;background:var(--hdr);border-bottom:2px solid var(--hdrLine);margin-bottom:8px}
 header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px;font-family:var(--title)}
 header h1 span{color:var(--acc);font-weight:500;margin-left:8px;font-family:var(--faFont);font-size:19px}
@@ -39,7 +39,7 @@ header .sp{flex:1}
 nav{display:flex;margin:0 16px 8px;background:var(--card);border-radius:10px;padding:3px}
 nav button{flex:1;background:none;border:0;color:var(--dim);padding:8px;border-radius:8px;font-size:15px;cursor:pointer}
 nav button.on{background:var(--line);color:var(--txt)}
-main{flex:1;overflow-y:auto;padding:4px 16px 16px}
+main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:4px 16px 16px}
 .empty{color:var(--dim);text-align:center;margin-top:18vh;padding:0 24px}
 .empty b{display:block;color:var(--txt);font-size:18px;margin-bottom:6px}
 .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -73,7 +73,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .status.err{color:var(--red)}
 .sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:9}
 .sheet.on{display:flex}
-.sheet .in{background:var(--card);width:100%;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+.sheet .in{background:var(--card);width:100%;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:calc(100% - env(safe-area-inset-top) - 24px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .sheet h2{margin:0 0 12px;font-size:18px}
 .sheet label{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 .sheet input,.sheet textarea{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
