@@ -185,8 +185,9 @@ footer{padding-bottom:10px}
   <div class="seg" id="snd"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <label>Hide lines that are only “Oh” or “Mm-hmm”</label>
   <div class="seg" id="fill"><button data-v="1">Hide</button><button data-v="0">Show</button></div>
-  <label>Names and words to listen for (comma between each)</label>
-  <textarea id="names" rows="2" autocapitalize="words" placeholder="Reza Omidvar, Toby, Rumi, Naki"></textarea>
+  <label>Names and my words</label>
+  <textarea id="names" rows="4" autocapitalize="words" placeholder="Reza Omidvar, Toby, Rumi&#10;Grandma = مامان‌جان"></textarea>
+  <p class="fine" style="margin-top:4px">Names help it hear you: put a comma between each. My words change your translations only: one per line, like Grandma = مامان‌جان.</p>
   <button class="done" id="close">Done</button>
   <button class="danger" id="wipe">Clear history</button>
   <p class="fine">Prototype. Live audio goes to Soniox. Clips go to Soniox (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
@@ -331,7 +332,7 @@ async function runAudio(blob, filename) {
 async function runText(text, hint, spoken) {
   setBusy(true, 'Translating…');
   try {
-    const out = await (await api('/api/translate', { text, hint, style: S.settings.style })).json();
+    const out = await (await api('/api/translate', { text, hint, style: S.settings.style, words: myWords() })).json();
     if (!out.persian && !out.english) throw new Error('Translation came back empty. Try again.');
     const entry = { id: Date.now(), t: new Date().toISOString(), mode: tab, spoken: !!spoken, heard: text, ...out };
     S.history.unshift(entry);
@@ -417,8 +418,12 @@ const PCM_WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[
 
 // Tell Soniox who is talking and which names to expect, so Persian words and names are not heard as odd English.
 function sonioxContext() {
-  const terms = names();
+  const w = myWords();
+  const terms = [...names(), ...w.flatMap((x) => [x.from, x.to])].slice(0, 100);
+  // Both ways, so مامان‌جان said in Persian also comes out as Grandma.
+  const translation_terms = w.flatMap((x) => [{ source: x.from, target: x.to }, { source: x.to, target: x.from }]);
   return {
+    ...(translation_terms.length ? { translation_terms } : {}),
     general: [
       { key: 'domain', value: 'Family conversation' },
       { key: 'speakers', value: 'Iranian family and friends speaking Persian (Farsi) and English, often switching language mid-sentence' },
@@ -426,7 +431,10 @@ function sonioxContext() {
     ...(terms.length ? { terms } : {}),
   };
 }
-const names = () => String(S.settings.names || '').split(/[,\n،]+/).map((x) => x.trim()).filter(Boolean).slice(0, 100);
+// One Settings box holds both. "Grandma = مامان‌جان" is one of my words; anything else is a name to listen for.
+const entries = () => String(S.settings.names || '').split(/[,\n،]+/).map((x) => x.trim()).filter(Boolean);
+const names = () => entries().filter((x) => !/[=→]/.test(x)).slice(0, 100);
+const myWords = () => entries().map((x) => x.split(/\s*[=→]+\s*/)).filter((p) => p.length === 2 && p[0] && p[1]).map(([from, to]) => ({ from: from.slice(0, 60), to: to.slice(0, 60) })).slice(0, 50);
 async function startLive(zir = false, callStream = null) {
   if (busy) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) { setStatus('This browser cannot do live mode. Try Safari on iPhone.', true); return; }
@@ -610,7 +618,7 @@ async function polish(entry, quiet) {
   if (polishing.has(entry.id)) return;
   polishing.add(entry.id);
   try {
-    const out = await (await api('/api/polish', { names: names(), lines: entry.lines.map((l) => ({ lang: l.lang, orig: l.orig, tr: l.tr, speaker: l.speaker || l.who || '' })) })).json();
+    const out = await (await api('/api/polish', { names: names(), words: myWords(), lines: entry.lines.map((l) => ({ lang: l.lang, orig: l.orig, tr: l.tr, speaker: l.speaker || l.who || '' })) })).json();
     const res = Array.isArray(out.lines) ? out.lines : [];
     if (res.length !== entry.lines.length) throw new Error('mismatch');
     const kept = [];

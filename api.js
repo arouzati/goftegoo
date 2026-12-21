@@ -11,6 +11,9 @@ const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
 const hasPersianScript = (s) => /[؀-ۿ]/.test(s || '');
+// The user's own words ("Grandma = مامان‌جان"): used in their translations only, both ways.
+const cleanWords = (w) => (Array.isArray(w) ? w : []).slice(0, 50).map((x) => ({ from: String((x && x.from) || '').slice(0, 60).trim(), to: String((x && x.to) || '').slice(0, 60).trim() })).filter((x) => x.from && x.to);
+const wordsNote = (w) => (w.length ? `The user's own words. Always translate these this way, in both directions, and spell them this way in Finglish too: ${w.map((x) => `"${x.from}" = "${x.to}"`).join('; ')}.\n` : '');
 
 export async function handleApi(request, env) {
   const path = new URL(request.url).pathname;
@@ -158,7 +161,7 @@ async function translate(request, env) {
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     system: systemPrompt(body.style),
-    messages: [{ role: 'user', content: (body.hint ? `(Speech-to-text detected language: ${body.hint})\n` : '') + text }],
+    messages: [{ role: 'user', content: wordsNote(cleanWords(body.words)) + (body.hint ? `(Speech-to-text detected language: ${body.hint})\n` : '') + text }],
   });
   if (msg.stop_reason === 'refusal') return json({ error: 'refused', message: 'The translator declined this one.' }, 422);
   const reply = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
@@ -244,6 +247,7 @@ async function polish(request, env) {
     lang: l && l.lang === 'en' ? 'en' : 'fa', orig: String((l && l.orig) || '').slice(0, 2000), tr: String((l && l.tr) || '').slice(0, 2000), speaker: String((l && l.speaker) || '').slice(0, 10),
   }));
   const names = (Array.isArray(body.names) ? body.names : []).slice(0, 100).map((n) => String(n).slice(0, 60)).filter(Boolean);
+  const words = cleanWords(body.words);
   if (!lines.length) return json({ lines: [] });
   if (env.MOCK) {
     // Rejoin a line that starts with "?" onto the one before, like the real cleanup does.
@@ -269,7 +273,7 @@ async function polish(request, env) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: POLISH_SYSTEM,
-      messages: [{ role: 'user', content: `Names to expect: ${names.join(', ') || '(none)'}\n\nConversation:\n${transcript}\n\nReturn exactly ${b - a} entries, for lines ${a + 1} to ${b}.` }],
+      messages: [{ role: 'user', content: `${wordsNote(words)}Names to expect: ${names.join(', ') || '(none)'}\n\nConversation:\n${transcript}\n\nReturn exactly ${b - a} entries, for lines ${a + 1} to ${b}.` }],
     });
     let out = {};
     try { out = JSON.parse(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join('') || '{}'); } catch {}
