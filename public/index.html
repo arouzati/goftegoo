@@ -59,7 +59,7 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .sheet .in{background:var(--card);width:100%;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
 .sheet h2{margin:0 0 12px;font-size:18px}
 .sheet label{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
-.sheet input{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.sheet input,.sheet textarea{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
 .seg{display:flex;background:var(--bg);border-radius:10px;padding:3px}
 .seg button{flex:1;background:none;border:0;color:var(--dim);padding:8px;border-radius:8px;font-size:14px;cursor:pointer}
 .seg button.on{background:var(--line);color:var(--txt)}
@@ -142,6 +142,10 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
   <div class="seg" id="fing"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <label>Show how English sounds, in Persian letters (تلفظ)</label>
   <div class="seg" id="snd"><button data-v="1">On</button><button data-v="0">Off</button></div>
+  <label>Hide lines that are only “Oh” or “Mm-hmm”</label>
+  <div class="seg" id="fill"><button data-v="1">Hide</button><button data-v="0">Show</button></div>
+  <label>Names and words to listen for (comma between each)</label>
+  <textarea id="names" rows="2" autocapitalize="words" placeholder="Reza Omidvar, Toby, Rumi, Naki"></textarea>
   <button class="done" id="close">Done</button>
   <button class="danger" id="wipe">Clear history</button>
   <p class="fine">Prototype. Live audio goes to Soniox. Clips go to Soniox (listening) and Claude (translation). Goftegoo itself stores nothing on a server. History stays on this phone.</p>
@@ -155,7 +159,7 @@ const KEY = 'goftegoo.v1';
 const MIG = [
   (s) => { s.cards = []; return s; }, // ver 1 -> 2: saved lines to learn (flashcards)
 ];
-const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa' }, history: [], cards: [] });
+const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '' }, history: [], cards: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -315,6 +319,18 @@ const CAN_ZIR = !!navigator.mediaDevices?.getDisplayMedia && !/iPhone|iPad|iPod|
 const LIVE = { zir: false, ws: null, ctx: null, stream: null, node: null, lines: [], open: null, pendO: '', pendT: '', pendLang: '', timer: null, started: 0, buf: [], bufLen: 0 };
 const PCM_WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c){const b=new Int16Array(c.length);for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));b[k]=v<0?v*32768:v*32767;}this.port.postMessage(b.buffer,[b.buffer]);}return true;}}registerProcessor('pcm16',P);`;
 
+// Tell Soniox who is talking and which names to expect, so Persian words and names are not heard as odd English.
+function sonioxContext() {
+  const terms = names();
+  return {
+    general: [
+      { key: 'domain', value: 'Family conversation' },
+      { key: 'speakers', value: 'Iranian family and friends speaking Persian (Farsi) and English, often switching language mid-sentence' },
+    ],
+    ...(terms.length ? { terms } : {}),
+  };
+}
+const names = () => String(S.settings.names || '').split(/[,\n،]+/).map((x) => x.trim()).filter(Boolean).slice(0, 100);
 async function startLive(zir = false, callStream = null) {
   if (busy) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) { setStatus('This browser cannot do live mode. Try Safari on iPhone.', true); return; }
@@ -333,7 +349,9 @@ async function startLive(zir = false, callStream = null) {
       ws.send(JSON.stringify({
         model, audio_format: 'pcm_s16le', sample_rate: LIVE.ctx.sampleRate, num_channels: 1,
         language_hints: ['fa', 'en'], enable_language_identification: true,
-        enable_speaker_diarization: !callStream, // in a call each phone only hears its own person enable_endpoint_detection: true,
+        enable_speaker_diarization: !callStream, // in a call each phone only hears its own person
+        enable_endpoint_detection: true, // a pause ends the line
+        context: sonioxContext(),
         translation: { type: 'two_way', language_a: 'fa', language_b: 'en' },
         client_reference_id: 'goftegoo-live',
       }));
@@ -437,15 +455,20 @@ function onTokens(tokens) {
 }
 function addOriginal(t) {
   const o = LIVE.open;
-  // A switch of language or speaker starts a new line.
-  if (o && o.orig.trim() && ((t.language && o.lang && t.language !== o.lang) || (t.speaker && o.speaker && t.speaker !== o.speaker))) closeLine();
-  if (!LIVE.open) LIVE.open = { lang: t.language || '', speaker: t.speaker || '', orig: '', tr: '' };
-  LIVE.open.orig += t.text;
-  if (!LIVE.open.lang && t.language) LIVE.open.lang = t.language;
+  // A new speaker starts a new line. A switch of language does not: "عمو توبی، your nephew?" stays one line.
+  if (o && o.orig.trim() && t.speaker && o.speaker && t.speaker !== o.speaker) closeLine();
+  if (!LIVE.open) LIVE.open = { lang: t.language || '', speaker: t.speaker || '', orig: '', tr: '', n: {} };
+  const L = LIVE.open;
+  L.orig += t.text;
+  if (!L.speaker && t.speaker) L.speaker = t.speaker;
+  if (t.language) {
+    L.n[t.language] = (L.n[t.language] || 0) + t.text.trim().length;
+    L.lang = Object.keys(L.n).sort((a, b) => L.n[b] - L.n[a])[0];
+  }
 }
 function addTranslation(text) {
   // Translation runs a little behind. If the current line has no words yet, it belongs to the previous line.
-  const target = LIVE.open && LIVE.open.orig.trim() ? LIVE.open : LIVE.lines[LIVE.lines.length - 1] || (LIVE.open = { lang: '', speaker: '', orig: '', tr: '' });
+  const target = LIVE.open && LIVE.open.orig.trim() ? LIVE.open : LIVE.lines[LIVE.lines.length - 1] || (LIVE.open = { lang: '', speaker: '', orig: '', tr: '', n: {} });
   target.tr += text;
 }
 function closeLine() {
@@ -473,29 +496,79 @@ function finishLive() {
     S.history.unshift(entry);
     S.history = S.history.slice(0, 300);
     save();
-    setStatus('Saved. Adding Finglish…');
-    addFinglish(entry);
+    LIVE.entry = entry.id;
+    setStatus('Saved. Cleaning up and adding Finglish…');
+    polish(entry);
   }
   render();
 }
 // Persian side of a live line: what was said if Persian, else the translation.
 const persianOf = (l) => (l.lang === 'fa' ? l.orig : l.tr);
 const englishOf = (l) => (l.lang === 'fa' ? l.tr : l.orig);
-async function addFinglish(entry) {
+// After a conversation, Claude reads the whole thing once: fixes clear mishearings, rejoins lines the
+// listener cut in two, redoes each translation with the full context, and adds Finglish and English sounds.
+// What Soniox first heard is kept in l.heard when a line changes. If this fails (no signal, app closed),
+// it is tried again the next time the app opens.
+const polishing = new Set();
+async function polish(entry, quiet) {
+  if (polishing.has(entry.id)) return;
+  polishing.add(entry.id);
   try {
-    const { finglish, sounds = [] } = await (await api('/api/finglish', { lines: entry.lines.map(persianOf), english: entry.lines.map(englishOf) })).json();
-    entry.lines.forEach((l, i) => { if (finglish[i]) l.fing = finglish[i]; if (sounds[i]) l.snd = sounds[i]; });
-    save(); setStatus('Saved to History.'); render();
-  } catch (e) { setStatus('Saved. Finglish could not be added.', true); }
+    const out = await (await api('/api/polish', { names: names(), lines: entry.lines.map((l) => ({ lang: l.lang, orig: l.orig, tr: l.tr, speaker: l.speaker || l.who || '' })) })).json();
+    const res = Array.isArray(out.lines) ? out.lines : [];
+    if (res.length !== entry.lines.length) throw new Error('mismatch');
+    const kept = [];
+    entry.lines.forEach((l, i) => {
+      const r = res[i] || {};
+      // Joined onto the line before. Only if that line really grew, so no words are lost.
+      const prev = kept[kept.length - 1];
+      if (r.drop && prev && String(res[i - 1]?.text || '').length >= 0.6 * ((prev.heard || prev.orig).length + l.orig.length)) { prev.heard = (prev.heard || prev.orig) + ' ' + l.orig; return; }
+      const text = String(r.text || '').trim();
+      if (text && text !== l.orig) { if (!l.heard) l.heard = l.orig; l.orig = text; }
+      if (r.lang === 'fa' || r.lang === 'en') l.lang = r.lang;
+      if (r.translation) l.tr = r.translation;
+      l.fing = r.finglish || ''; l.snd = r.sounds || '';
+      kept.push(l);
+    });
+    entry.lines = kept;
+    entry.polished = 1;
+    save();
+    if (LIVE.entry === entry.id && !LIVE.ws) LIVE.lines = kept.slice();
+    if (!quiet) setStatus('Saved to History.');
+    render();
+  } catch (e) {
+    if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
+  } finally { polishing.delete(entry.id); }
 }
-function lineHTML(l, i, pending, pendT = LIVE.pendT) {
+// Retry conversations from the last 3 days that were never cleaned up.
+function polishMissed() {
+  if (!S.settings.code && location.hostname !== 'localhost') return;
+  const since = Date.now() - 3 * 864e5;
+  S.history.filter((h) => h.kind === 'live' && !h.polished && h.lines?.length && Date.parse(h.t) > since).slice(0, 5).forEach((h) => polish(h, true));
+}
+
+// "Oh." and "Mm-hmm." on their own add nothing. They stay saved; the setting only hides them.
+const FILLER = new Set('oh ooh ohh uh uhh um umm uhm hmm hm mm mmm mhm mm-hmm mmhmm uh-huh uhhuh ah ahh eh er huh آ آه اه اوه اوهوم اهوم ام اِم هوم هوم آها اها اِ'.split(' '));
+const isFiller = (l) => {
+  const w = String(l.orig || '').toLowerCase().replace(/[.,!?;:،؟…—"'“”«»()]+/g, ' ').split(/\s+/).filter(Boolean);
+  return w.length > 0 && w.length <= 3 && w.every((x) => FILLER.has(x));
+};
+const hideLine = (l) => S.settings.fillers && isFiller(l);
+// A Persian line with English in it: keep each English run left-to-right, so "عمو توبی، your nephew?" keeps its "?" in place.
+const bidi = (s) => String(s || '').split(/([A-Za-z][A-Za-z0-9'’-]*(?:[ ,.?!]+[A-Za-z0-9'’-]+)*[.?!,]*)/).map((x, i) => (i % 2 ? `<span dir="ltr">${esc(x)}</span>` : esc(x))).join('');
+const origHTML = (l) => (l.lang === 'fa' ? bidi(l.orig) : esc(l.orig));
+// Speaker numbers from Soniox, shown only when more than one person was heard.
+const speakers = (lines) => new Set(lines.map((l) => l.speaker).filter(Boolean)).size > 1;
+const spkHTML = (l, show) => (show && l.speaker ? `<div class="who">Speaker ${esc(l.speaker)}</div>` : '');
+function lineHTML(l, i, pending, pendT = LIVE.pendT, spk = false) {
+  if (!pending && hideLine(l)) return '';
   const fa = l.lang === 'fa', trFa = !fa;
   const side = l.who ? (l.who === 'me' ? 'en' : '') : (fa ? '' : 'en');
   const snd = l.snd && S.settings.sounds ? `<div class="snd" lang="fa">${esc(l.snd)}</div>` : '';
   const star = !pending && i >= 0 && !LIVE.ws ? starHTML(liveCard(l), `data-learn-line="${i}"`) : '';
   const play = !pending && l.tr ? `<button class="play" data-line="${i}" data-lang="${trFa ? 'fa' : 'en'}">▶</button>` : '';
-  return `<div class="line ${side} ${pending ? 'pending' : ''}">${star}${l.who ? `<div class="who">${l.who === 'me' ? 'You' : 'Them'}</div>` : ''}
-    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${esc(l.orig) || '…'}</div>${fa ? '' : snd}
+  return `<div class="line ${side} ${pending ? 'pending' : ''}">${star}${l.who ? `<div class="who">${l.who === 'me' ? 'You' : 'Them'}</div>` : spkHTML(l, spk)}
+    <div class="o ${fa ? 'fa' : ''}" ${fa ? 'lang="fa"' : ''}>${origHTML(l) || '…'}</div>${fa ? '' : snd}
     ${l.fing && S.settings.finglish ? `<div class="tr fing">${esc(l.fing)}</div>` : ''}
     ${l.tr || pending ? `<div class="tr ${trFa ? 'fa' : ''}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : ''}${fa ? snd : ''}
   </div>`;
@@ -692,9 +765,10 @@ function cardHTML(h, withMeta) {
   </div>`;
 }
 function liveCardHTML(h) {
+  const spk = speakers(h.lines);
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card"><div class="meta"><span>${h.call ? '📞' : h.zir ? '📺' : '💬'} ${when}</span><span>${h.call ? 'Call' : h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">✕</span></div>
-    ${h.lines.map((l, i) => `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${esc(l.orig)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
+    ${h.lines.map((l, i) => hideLine(l) ? '' : `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${spkHTML(l, spk)}${origHTML(l)}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
@@ -706,7 +780,8 @@ function render() {
   } else if (tab === 'live') {
     $('call').textContent = CALL.on ? '📨' : '📞';
     $('call').style.visibility = CALL.on && (CALL.role !== 'caller' || CALL.peer) ? 'hidden' : '';
-    const lines = LIVE.lines.map((l, i) => lineHTML(l, i, false));
+    const spk = speakers(LIVE.lines);
+    const lines = LIVE.lines.map((l, i) => lineHTML(l, i, false, undefined, spk)).filter(Boolean);
     const o = LIVE.open;
     if (o || LIVE.pendO || LIVE.pendT) {
       const lang = (o && o.lang) || LIVE.pendLang || 'fa';
@@ -770,9 +845,9 @@ function seg(id, get, set) {
   el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.v); save(); paint(); render(); } };
   paint();
 }
-function openSheet() { $('code').value = S.settings.code || ''; $('sheet').classList.add('on'); }
+function openSheet() { $('code').value = S.settings.code || ''; $('names').value = S.settings.names || ''; $('sheet').classList.add('on'); }
 $('gear').onclick = openSheet;
-$('close').onclick = () => { S.settings.code = $('code').value.trim(); save(); $('sheet').classList.remove('on'); setStatus(''); };
+$('close').onclick = () => { S.settings.code = $('code').value.trim(); S.settings.names = $('names').value.trim().slice(0, 2000); save(); polishMissed(); $('sheet').classList.remove('on'); setStatus(''); };
 $('wipe').onclick = (e) => {
   if (e.target.dataset.armed) { S.history = []; save(); render(); e.target.textContent = 'Clear history'; delete e.target.dataset.armed; return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Tap again to clear all history';
@@ -780,8 +855,10 @@ $('wipe').onclick = (e) => {
 seg('style', () => S.settings.style, (v) => S.settings.style = v);
 seg('fing', () => S.settings.finglish ? '1' : '0', (v) => S.settings.finglish = v === '1');
 seg('snd', () => S.settings.sounds ? '1' : '0', (v) => S.settings.sounds = v === '1');
+seg('fill', () => S.settings.fillers ? '1' : '0', (v) => S.settings.fillers = v === '1');
 
 paintTab();
+polishMissed();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
