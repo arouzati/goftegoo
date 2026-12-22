@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Goftegoo">
-<meta name="theme-color" content="#16181c">
+<meta name="theme-color" content="#0f2056">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700&family=Noto+Naskh+Arabic:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
@@ -136,7 +136,7 @@ html[data-look=lapis] .line:not(.en) .star.on{color:#0d2340}
 .play,.side,.mic,.ib,.star{display:inline-flex;align-items:center;justify-content:center}
 .play .ic{width:16px;height:16px}.side .ic{width:24px;height:24px}.mic .ic{width:34px;height:34px}.ib .ic{width:24px;height:24px}
 .meta .ic{width:15px;height:15px;vertical-align:-3px}
-nav{order:9;display:flex;margin:0;padding:6px 6px max(6px, calc(env(safe-area-inset-bottom) - 12px));background:var(--tabBg);border-top:1px solid var(--line);border-radius:0}
+nav{order:9;box-shadow:0 120px 0 var(--tabBg);display:flex;margin:0;padding:6px 6px max(6px, calc(env(safe-area-inset-bottom) - 12px));background:var(--tabBg);border-top:1px solid var(--line);border-radius:0}
 nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:4px;background:none!important;color:var(--dim)}
 nav button .ic{width:24px;height:24px}
 nav button.on{color:var(--tabOn)}
@@ -957,7 +957,8 @@ function paintTab() {
 }
 
 // ---------- settings ----------
-const LOOKS = { lapis: '#183480', night: '#16181c', daftar: '#f6eedc' };
+// theme-color = the tab-bar colour: iOS paints the strip below home-screen apps with it.
+const LOOKS = { lapis: '#0f2056', night: '#121417', daftar: '#efe5cf' };
 function applyLook() {
   const l = LOOKS[S.settings.look] ? S.settings.look : 'lapis';
   document.documentElement.dataset.look = l;
