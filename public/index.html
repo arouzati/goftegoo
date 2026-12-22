@@ -130,6 +130,7 @@ html[data-look=lapis] .line:not(.en) .star.on{color:#0d2340}
 .line.pending{opacity:.65}.line .pend{opacity:.7}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
 .share{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:8px}
+html.short nav{padding-bottom:4px}
 /* Icons (Duo): outline in currentColor plus a soft fill. */
 .ic{width:1.25em;height:1.25em;display:inline-block;vertical-align:-.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .ic .d{fill:var(--duo);fill-opacity:.5;stroke:none}
@@ -967,6 +968,13 @@ function applyLook() {
   document.querySelector('meta[name=theme-color]').content = LOOKS[l];
 }
 applyLook();
+// iOS 26+ home-screen bug: the page is laid out short, and the home bar sits in the strip below it.
+// Then the tab bar needs no room of its own for the home bar.
+function checkShort() {
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  document.documentElement.classList.toggle('short', !!standalone && screen.height - innerHeight > 20);
+}
+checkShort(); addEventListener('resize', checkShort);
 function seg(id, get, set) {
   const el = $(id);
   const paint = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === get()));
