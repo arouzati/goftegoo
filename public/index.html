@@ -131,6 +131,8 @@ html[data-look=lapis] .line:not(.en) .star.on{color:#0d2340}
 .who{font-size:11px;color:var(--dim);margin-bottom:2px}
 .share{background:var(--line);color:var(--txt);border:0;border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer;margin-top:8px}
 html.short nav{padding-bottom:4px}
+/* iOS 26 home-screen apps start one status bar short (WebKit 301108). A page at least as tall as the screen gets the full height. min() stops scrolling where the status bar is opaque. */
+@media (display-mode: standalone){html{min-height:min(100lvh, calc(100% + env(safe-area-inset-top)))}}
 /* Icons (Duo): outline in currentColor plus a soft fill. */
 .ic{width:1.25em;height:1.25em;display:inline-block;vertical-align:-.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .ic .d{fill:var(--duo);fill-opacity:.5;stroke:none}
