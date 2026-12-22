@@ -15,7 +15,7 @@
 <style>
 :root{--bg:#16181c;--card:#20232a;--line:#2d3139;--txt:#e6e6e6;--dim:#9aa0a8;--acc:#26b2b2;--acc2:#14868e;--gold:#d6a442;--red:#e0605a;
 --them:#1b1e23;--themTxt:#e8e9ec;--me:#16292b;--meTxt:#e8e9ec;--fing:#5fcaca;--mark:transparent;--snd:#9fd8d8;--noteBg:#d6a44214;--noteTxt:#e8d6ad;--strong:#fff;
---hdr:transparent;--hdrLine:transparent;--title:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;--faFont:Vazirmatn,"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif;--mic:#26b2b2;--micTxt:#0d1b1c;--fingFont:Newsreader,Georgia,serif;--duo:#26b2b2;--tabBg:#121417;--tabOn:#26b2b2}
+--hdr:#16181c;--hdrLine:transparent;--title:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;--faFont:Vazirmatn,"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif;--mic:#26b2b2;--micTxt:#0d1b1c;--fingFont:Newsreader,Georgia,serif;--duo:#26b2b2;--tabBg:#121417;--tabOn:#26b2b2}
 /* Looks (Settings > Look). Only colours and fonts change; the layout is shared. */
 html[data-look=lapis]{--bg:#13286a;--card:#183480;--line:#2b4796;--txt:#f6eedc;--dim:#c9c3b4;--acc:#26b2b2;--acc2:#14868e;
 --them:#26b2b2;--themTxt:#0d2340;--me:#f6eedc;--meTxt:#183480;--fing:currentColor;--mark:#f6eedc66;--snd:currentColor;--noteBg:#183480;--noteTxt:#f6eedc;--strong:#f6eedc;
@@ -23,15 +23,17 @@ html[data-look=lapis]{--bg:#13286a;--card:#183480;--line:#2b4796;--txt:#f6eedc;-
 --title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#d6a442;--micTxt:#183480;--tabBg:#0f2056;--tabOn:#d6a442}
 html[data-look=daftar]{--bg:#f6eedc;--card:#fffaf0;--line:#e3d9c3;--txt:#1b2a55;--dim:#6b7393;--acc:#14868e;--acc2:#183480;
 --them:#fffdf7;--themTxt:#1b2a55;--me:#e4efec;--meTxt:#1b2a55;--fing:#8a5f12;--mark:#d6a44240;--snd:#14868e;--noteBg:#fff3d6;--noteTxt:#5a4210;--strong:#1b2a55;
---hdr:transparent;--hdrLine:#1b2a5522;--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#183480;--micTxt:#f6eedc;--tabBg:#efe5cf;--tabOn:#183480}
+--hdr:#f6eedc;--hdrLine:#1b2a5522;--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#183480;--micTxt:#f6eedc;--tabBg:#efe5cf;--tabOn:#183480}
 html[data-look=daftar] .line{box-shadow:0 1px 0 #1b2a5512,0 0 0 1px #1b2a550d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Tahoma,sans-serif}
 body{display:flex;flex-direction:column;position:fixed;inset:0;padding:0}
 /* iOS 26+ home-screen apps can leave a strip under the page that the page can't lay out into
    (WebKit bugs 313800, 336512). Paint the page behind it the tab-bar colour so the strip reads as part of the tab bar. */
-html{background:var(--tabBg);overflow:hidden}body{background:var(--bg);overflow:hidden;touch-action:pan-y}
-header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;background:var(--hdr);border-bottom:2px solid var(--hdrLine);margin-bottom:8px}
+html{background:var(--tabBg);overflow:hidden}body{background:var(--tabBg);overflow:hidden;touch-action:pan-y}
+/* iOS paints the strip with the body colour (seen on Amir's phone), so body = tab bar, and the page areas carry the page colour. */
+main{background:var(--bg)}
+header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;background:var(--hdr);border-bottom:2px solid var(--hdrLine);margin-bottom:0}
 header h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.2px;font-family:var(--title)}
 header h1 span{color:var(--acc);font-weight:500;margin-left:8px;font-family:var(--faFont);font-size:19px}
 header .sp{flex:1}
@@ -39,7 +41,7 @@ header .sp{flex:1}
 nav{display:flex;margin:0 16px 8px;background:var(--card);border-radius:10px;padding:3px}
 nav button{flex:1;background:none;border:0;color:var(--dim);padding:8px;border-radius:8px;font-size:15px;cursor:pointer}
 nav button.on{background:var(--line);color:var(--txt)}
-main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:4px 16px 16px}
+main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:12px 16px 16px}
 .empty{color:var(--dim);text-align:center;margin-top:18vh;padding:0 24px}
 .empty b{display:block;color:var(--txt);font-size:18px;margin-bottom:6px}
 .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
