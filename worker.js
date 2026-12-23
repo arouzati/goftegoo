@@ -7,7 +7,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/room/')) {
-      const bad = roomCheck(url, request, env);
+      const bad = await roomCheck(url, request, env);
       if (bad) return bad;
       const code = url.pathname.slice('/api/room/'.length).toUpperCase();
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);

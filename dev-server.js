@@ -37,9 +37,9 @@ const server = http.createServer(async (req, res) => {
 // Call rooms, like the Worker's CallRoom: pass messages between the two phones in a room.
 const rooms = new Map();
 const wss = new WebSocketServer({ noServer: true });
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   const url = new URL(req.url, `http://localhost:${port}`);
-  const bad = url.pathname.startsWith('/api/room/') ? roomCheck(url, { headers: new Headers({ upgrade: String(req.headers.upgrade || '') }) }, env) : true;
+  const bad = url.pathname.startsWith('/api/room/') ? await roomCheck(url, { headers: new Headers({ upgrade: String(req.headers.upgrade || '') }) }, env) : true;
   if (bad) { socket.destroy(); return; }
   const code = url.pathname.slice('/api/room/'.length).toUpperCase();
   const room = rooms.get(code) || new Set();

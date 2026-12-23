@@ -15,11 +15,39 @@ const hasPersianScript = (s) => /[؀-ۿ]/.test(s || '');
 const cleanWords = (w) => (Array.isArray(w) ? w : []).slice(0, 50).map((x) => ({ from: String((x && x.from) || '').slice(0, 60).trim(), to: String((x && x.to) || '').slice(0, 60).trim() })).filter((x) => x.from && x.to);
 const wordsNote = (w) => (w.length ? `The user's own words. Always translate these this way, in both directions, and spell them this way in Finglish too: ${w.map((x) => `"${x.from}" = "${x.to}"`).join('; ')}.\n` : '');
 
+// ---------- call pass ----------
+// The caller's link carries a pass, so the person they invite needs no access code.
+// A pass is signed with APP_CODE, names one call code, and runs out after PASS_HOURS.
+// It opens only what joining needs: that call's room, /api/ice and /api/live-key.
+const PASS_HOURS = 3;
+const ROOM_RE = /^[A-Za-z0-9]{4,12}$/;
+async function sign(env, msg) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.APP_CODE), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
+  return btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function makePass(env, room) {
+  const exp = Math.floor(Date.now() / 1000) + PASS_HOURS * 3600;
+  return `${exp}.${await sign(env, `call:${room.toUpperCase()}:${exp}`)}`;
+}
+async function passOk(env, room, pass) {
+  const [exp, sig] = String(pass || '').split('.');
+  if (!ROOM_RE.test(room || '') || !/^\d+$/.test(exp || '') || !sig || Number(exp) < Date.now() / 1000) return false;
+  return sig === await sign(env, `call:${room.toUpperCase()}:${exp}`);
+}
+const codeOk = (env, request) => !env.APP_CODE || request.headers.get('x-app-code') === env.APP_CODE;
+const guestOk = (env, request) => passOk(env, request.headers.get('x-call-room'), request.headers.get('x-call-pass'));
+const badCode = () => json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
+
 export async function handleApi(request, env) {
   const path = new URL(request.url).pathname;
   if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
-  if (env.APP_CODE && request.headers.get('x-app-code') !== env.APP_CODE) {
-    return json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
+  if (!codeOk(env, request) && !(path === '/api/live-key' && await guestOk(env, request))) return badCode();
+  if (path === '/api/call-pass') {
+    const { room } = await request.json().catch(() => ({}));
+    if (!ROOM_RE.test(room || '')) return json({ error: 'bad_room' }, 400);
+    return json({ pass: env.APP_CODE ? await makePass(env, room) : '' });
   }
   const need = { '/api/transcribe': 'SONIOX_API_KEY', '/api/speak': 'SONIOX_API_KEY', '/api/translate': 'ANTHROPIC_API_KEY', '/api/finglish': 'ANTHROPIC_API_KEY', '/api/polish': 'ANTHROPIC_API_KEY', '/api/live-key': 'SONIOX_API_KEY' }[path];
   if (!need) return json({ error: 'not_found' }, 404);
@@ -37,18 +65,19 @@ export async function handleApi(request, env) {
 }
 
 // ---------- calls ----------
-// A WebSocket can't send headers, so the access code rides in the URL (?c=).
-export function roomCheck(url, request, env) {
+// A WebSocket can't send headers, so the access code (?c=) or this call's pass (?p=) rides in the URL.
+export async function roomCheck(url, request, env) {
   if (request.headers.get('upgrade') !== 'websocket') return json({ error: 'Use a WebSocket.' }, 426);
-  if (env.APP_CODE && url.searchParams.get('c') !== env.APP_CODE) return json({ error: 'bad_code', message: 'Wrong or missing access code.' }, 401);
   if (!/^\/api\/room\/[A-Za-z0-9]{4,12}$/.test(url.pathname)) return json({ error: 'bad_room' }, 400);
+  const room = url.pathname.slice('/api/room/'.length);
+  if (env.APP_CODE && url.searchParams.get('c') !== env.APP_CODE && !(await passOk(env, room, url.searchParams.get('p')))) return json({ error: 'bad_code', message: 'Wrong or missing access code.' }, 401);
   return null;
 }
 // Addresses the two phones use to reach each other. STUN is enough on most Wi-Fi.
 // On mobile data a relay (TURN) is often needed: set TURN_KEY_ID and TURN_KEY_TOKEN (Cloudflare Realtime TURN).
 export async function iceServers(request, env) {
   if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
-  if (env.APP_CODE && request.headers.get('x-app-code') !== env.APP_CODE) return json({ error: 'bad_code', message: 'Wrong or missing access code. Set it in Settings.' }, 401);
+  if (!codeOk(env, request) && !(await guestOk(env, request))) return badCode();
   const stun = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
   if (env.MOCK || !env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return json({ iceServers: stun, relay: false });
   try {
