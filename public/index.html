@@ -18,11 +18,11 @@
 --hdr:#16181c;--hdrLine:transparent;--title:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;--faFont:Vazirmatn,"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif;--mic:#26b2b2;--micTxt:#0d1b1c;--fingFont:Newsreader,Georgia,serif;--duo:#26b2b2;--tabBg:#121417;--tabOn:#26b2b2}
 /* Looks (Settings > Look). Only colours and fonts change; the layout is shared. */
 html[data-look=lapis]{--bg:#13286a;--card:#183480;--line:#2b4796;--txt:#f6eedc;--dim:#c9c3b4;--acc:#26b2b2;--acc2:#14868e;
---them:#26b2b2;--themTxt:#0d2340;--me:#f6eedc;--meTxt:#183480;--fing:currentColor;--mark:#f6eedc66;--snd:currentColor;--noteBg:#183480;--noteTxt:#f6eedc;--strong:#f6eedc;
+--them:#127a80;--themTxt:#fff;--me:#f6eedc;--meTxt:#183480;--fing:currentColor;--mark:transparent;--snd:currentColor;--noteBg:#183480;--noteTxt:#f6eedc;--strong:#f6eedc;
 --hdr:#183480 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M20 0l6 14 14 6-14 6-6 14-6-14L0 20l14-6z' fill='none' stroke='%2326b2b2' stroke-opacity='.2'/></svg>");--hdrLine:#d6a442;
 --title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#d6a442;--micTxt:#183480;--tabBg:#0f2056;--tabOn:#d6a442}
 html[data-look=daftar]{--bg:#f6eedc;--card:#fffaf0;--line:#e3d9c3;--txt:#1b2a55;--dim:#6b7393;--acc:#14868e;--acc2:#183480;
---them:#fffdf7;--themTxt:#1b2a55;--me:#e4efec;--meTxt:#1b2a55;--fing:#8a5f12;--mark:#d6a44240;--snd:#14868e;--noteBg:#fff3d6;--noteTxt:#5a4210;--strong:#1b2a55;
+--them:#fffdf7;--themTxt:#1b2a55;--me:#e4efec;--meTxt:#1b2a55;--fing:#8a5f12;--mark:transparent;--snd:#14868e;--noteBg:#fff3d6;--noteTxt:#5a4210;--strong:#1b2a55;
 --hdr:#f6eedc;--hdrLine:#1b2a5522;--title:Newsreader,Georgia,serif;--faFont:"Noto Naskh Arabic","Geeza Pro",Tahoma,serif;--mic:#183480;--micTxt:#f6eedc;--tabBg:#efe5cf;--tabOn:#183480}
 html[data-look=daftar] .line{box-shadow:0 1px 0 #1b2a5512,0 0 0 1px #1b2a550d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -101,9 +101,8 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .star{background:none;border:0;color:var(--dim);font-size:18px;cursor:pointer;padding:0 4px;line-height:1}
 .star.on{color:var(--gold)}
 .line{position:relative}
-.line .who{font-size:11px;text-transform:uppercase;letter-spacing:.8px;opacity:.6;margin-bottom:2px}
+.line .who{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:inherit;opacity:.7;margin-bottom:2px}
 .line .star{color:inherit;opacity:.55}.line .star.on{color:var(--gold);opacity:1}
-html[data-look=lapis] .line:not(.en) .star.on{color:#0d2340}
 .line .play{background:color-mix(in srgb,currentColor 14%,transparent);color:inherit}
 .invite{background:var(--card);border-radius:16px;padding:22px 18px;margin-top:12vh;text-align:center}
 .invite b{display:block;font-size:19px;margin-bottom:8px}
