@@ -258,6 +258,7 @@ function setBusy(b, msg) { busy = b; setStatus(msg || ''); $('send').disabled = 
 
 async function api(path, body, isForm) {
   const headers = { 'x-app-code': S.settings.code || '' };
+  if (CALL.pass) { headers['x-call-room'] = CALL.on ? CALL.code : CALL.invite; headers['x-call-pass'] = CALL.pass; }
   if (!isForm) headers['content-type'] = 'application/json';
   const r = await fetch(path, { method: 'POST', headers, body: isForm ? body : JSON.stringify(body) });
   if (!r.ok) {
@@ -608,8 +609,9 @@ function finishLive() {
     S.history = S.history.slice(0, 300);
     save();
     LIVE.entry = entry.id;
-    setStatus('Saved. Cleaning up and adding Finglish…');
-    polish(entry);
+    // Cleanup needs the access code. Someone who joined by link only has a pass for the call.
+    if (S.settings.code || location.hostname === 'localhost') { setStatus('Saved. Cleaning up and adding Finglish…'); polish(entry); }
+    else setStatus('Saved to History.');
   }
   render();
 }
@@ -699,20 +701,26 @@ async function shareText(text) {
 // ---------- calls: two phones, live audio, both see subtitles ----------
 // Audio goes phone to phone (WebRTC). A small room on our server passes setup messages and finished lines.
 // Each phone sends its own voice to Soniox, so each person's words are heard clearly, then shares the lines.
-const CALL = { on: false, code: '', role: '', sock: null, pc: null, audio: null, peer: false, theirOpen: null, lastPartial: 0, iceQ: [], invite: (new URLSearchParams(location.search).get('call') || '').toUpperCase().replace(/[^A-Z0-9]/g, '') };
-const callLink = (c) => `${location.origin}${location.pathname}?call=${c}`;
+// pass: from the caller's link, lets the person invited join this one call without the access code.
+const CALL = { on: false, code: '', role: '', sock: null, pc: null, audio: null, peer: false, theirOpen: null, lastPartial: 0, iceQ: [], invite: (new URLSearchParams(location.search).get('call') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), pass: (new URLSearchParams(location.search).get('p') || '').replace(/[^A-Za-z0-9._-]/g, '') };
+const callLink = (c) => `${location.origin}${location.pathname}?call=${c}${CALL.pass ? '&p=' + CALL.pass : ''}`;
 function newCode() {
   const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(r, (x) => A[x % A.length]).join('');
 }
 function callSend(m) { try { CALL.sock?.readyState === 1 && CALL.sock.send(JSON.stringify(m)); } catch {} }
 function callStatus() {
-  if (!CALL.peer) return CALL.role === 'caller' ? `Waiting for them. Tap ${ic('invite')} to send the link.` : 'Waiting for the other person…';
+  if (!CALL.peer) return CALL.role === 'caller' ? `Waiting for them. Tap Send link to invite them.` : 'Waiting for the other person…';
   return CALL.pc?.connectionState === 'connected' ? 'Connected. Talk normally. Tap ■ to hang up.' : 'Connecting…';
 }
 function callCardHTML() {
   if (CALL.on) return `<div class="invite"><b>${CALL.peer ? 'Connecting…' : 'Waiting for them to join'}</b>${CALL.role === 'caller' && !CALL.peer ? 'Send them the link. When they open it and tap Join, you can talk.<br><button class="go" data-invite="1">' + ic('invite') + ' Send link</button>' : ''}<div class="fine">Call code ${esc(CALL.code)}. Headphones stop your phone from hearing the other person twice.</div></div>`;
-  return `<div class="invite"><b>You're invited to a call</b>Talk in Persian or English. You both see what was said, with the translation underneath.<br><button class="go" data-join="1">Join call</button><br><button class="share" data-decline="1" style="margin-top:12px">Not now</button><div class="fine">Call code ${esc(CALL.invite)}${S.settings.code ? '' : '. You need the access code: tap ⚙︎ first.'}</div></div>`;
+  return `<div class="invite"><b>You're invited to a call</b>Talk in Persian or English. You both see what was said, with the translation underneath.<br><button class="go" data-join="1">Join call</button><br><button class="share" data-decline="1" style="margin-top:12px">Not now</button><div class="fine">Call code ${esc(CALL.invite)}${S.settings.code || CALL.pass ? '' : '. Join asks for the access code first.'}</div></div>`;
+}
+// Joining needs the access code. Without it, open Settings first; Done then joins (still inside a tap, so the mic is allowed).
+function joinInvite() {
+  if (!S.settings.code && !CALL.pass) { openSheet(); return; }
+  startCall(CALL.invite, 'callee');
 }
 async function startCall(code, role) {
   if (busy || LIVE.ws || CALL.on) return;
@@ -724,6 +732,7 @@ async function startCall(code, role) {
   CALL.audio.autoplay = true; CALL.audio.setAttribute('playsinline', '');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (role === 'caller') CALL.pass = (await (await api('/api/call-pass', { room: code })).json()).pass || '';
     const { iceServers } = await (await api('/api/ice', {})).json();
     const pc = CALL.pc = new RTCPeerConnection({ iceServers });
     stream.getTracks().forEach((t) => pc.addTrack(t, stream));
@@ -736,7 +745,7 @@ async function startCall(code, role) {
       render();
     };
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const sock = CALL.sock = new WebSocket(`${proto}//${location.host}/api/room/${code}?c=${encodeURIComponent(S.settings.code || '')}`);
+    const sock = CALL.sock = new WebSocket(`${proto}//${location.host}/api/room/${code}?c=${encodeURIComponent(S.settings.code || '')}&p=${encodeURIComponent(CALL.pass)}`);
     sock.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onCallMsg(m); };
     await new Promise((ok, no) => {
       sock.onopen = ok;
@@ -747,7 +756,9 @@ async function startCall(code, role) {
     await startLive(false, stream);
     render();
   } catch (e) {
-    endCall(false); setBusy(false); setStatus(e.message || 'Microphone blocked.', true);
+    endCall(false); setBusy(false);
+    if (role === 'callee') CALL.invite = code; // keep the invite so they can fix the code and tap Join again
+    setStatus(e.message || 'Microphone blocked.', true); render();
   }
 }
 async function onCallMsg(m) {
@@ -788,7 +799,7 @@ function endCall(sendBye, msg) {
 $('call').onclick = () => {
   if (CALL.on) { if (CALL.role === 'caller') shareText(`Join my Goftegoo call, with live Persian and English subtitles: ${callLink(CALL.code)}`); return; }
   if (LIVE.ws) { setStatus('Stop the live conversation first.', true); return; }
-  if (CALL.invite) { startCall(CALL.invite, 'callee'); return; }
+  if (CALL.invite) { joinInvite(); return; }
   startCall(newCode(), 'caller');
 };
 
@@ -916,7 +927,7 @@ function render() {
 }
 $('main').addEventListener('click', (e) => {
   if (learnClick(e)) return;
-  if (e.target.closest('[data-join]')) { startCall(CALL.invite, 'callee'); return; }
+  if (e.target.closest('[data-join]')) { joinInvite(); return; }
   if (e.target.closest('[data-invite]')) { shareText(`Join my Goftegoo call, with live Persian and English subtitles: ${callLink(CALL.code)}`); return; }
   if (e.target.closest('[data-decline]')) { CALL.invite = ''; history.replaceState(null, '', location.pathname); render(); return; }
   const ln = e.target.closest('[data-line]');
@@ -977,7 +988,7 @@ function seg(id, get, set) {
 }
 function openSheet() { $('code').value = S.settings.code || ''; $('names').value = S.settings.names || ''; $('sheet').classList.add('on'); }
 $('gear').onclick = openSheet;
-$('close').onclick = () => { S.settings.code = $('code').value.trim(); S.settings.names = $('names').value.trim().slice(0, 2000); save(); polishMissed(); $('sheet').classList.remove('on'); setStatus(''); };
+$('close').onclick = () => { S.settings.code = $('code').value.trim(); S.settings.names = $('names').value.trim().slice(0, 2000); save(); polishMissed(); $('sheet').classList.remove('on'); setStatus(''); if (CALL.invite && S.settings.code && !CALL.on) startCall(CALL.invite, 'callee'); };
 $('wipe').onclick = (e) => {
   if (e.target.dataset.armed) { S.history = []; save(); render(); e.target.textContent = 'Clear history'; delete e.target.dataset.armed; return; }
   e.target.dataset.armed = '1'; e.target.textContent = 'Tap again to clear all history';
