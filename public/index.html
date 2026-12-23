@@ -707,7 +707,7 @@ function newCode() {
 }
 function callSend(m) { try { CALL.sock?.readyState === 1 && CALL.sock.send(JSON.stringify(m)); } catch {} }
 function callStatus() {
-  if (!CALL.peer) return CALL.role === 'caller' ? `Waiting for them. Tap ${ic('invite')} to send the link.` : 'Waiting for the other person…';
+  if (!CALL.peer) return CALL.role === 'caller' ? `Waiting for them. Tap Send link to invite them.` : 'Waiting for the other person…';
   return CALL.pc?.connectionState === 'connected' ? 'Connected. Talk normally. Tap ■ to hang up.' : 'Connecting…';
 }
 function callCardHTML() {
