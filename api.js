@@ -19,6 +19,10 @@ const wordsNote = (w) => (w.length ? `The user's own words. Always translate the
 // The caller's link carries a pass, so the person they invite needs no access code.
 // A pass is signed with APP_CODE, names one call code, and runs out after PASS_HOURS.
 // It opens only what joining needs: that call's room, /api/ice and /api/live-key.
+// GUEST_CLEANUP: while testing, a guest's pass also opens /api/polish, so the person invited gets the
+// cleanup, cultural notes and lesson after the call too (on Amir's Claude credit).
+// TURN THIS OFF (false) BEFORE THE PUBLIC LAUNCH. Amir decided 2026-12-24: on for testing only.
+const GUEST_CLEANUP = true;
 const PASS_HOURS = 3;
 const ROOM_RE = /^[A-Za-z0-9]{4,12}$/;
 async function sign(env, msg) {
@@ -43,7 +47,11 @@ const badCode = () => json({ error: 'bad_code', message: 'Wrong or missing acces
 export async function handleApi(request, env) {
   const path = new URL(request.url).pathname;
   if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
-  if (!codeOk(env, request) && !(path === '/api/live-key' && await guestOk(env, request))) return badCode();
+  if (!codeOk(env, request)) {
+    const guest = (path === '/api/live-key' || path === '/api/polish') && await guestOk(env, request);
+    if (!guest) return badCode();
+    if (path === '/api/polish' && !GUEST_CLEANUP) return json({ error: 'guest_off', message: 'Cleanup after a call needs the access code.' }, 403);
+  }
   if (path === '/api/call-pass') {
     const { room } = await request.json().catch(() => ({}));
     if (!ROOM_RE.test(room || '')) return json({ error: 'bad_room' }, 400);

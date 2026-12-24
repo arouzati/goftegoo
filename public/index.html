@@ -615,8 +615,10 @@ function finishLive() {
     S.history = S.history.slice(0, 300);
     save();
     LIVE.entry = entry.id;
-    // Cleanup needs the access code. Someone who joined by link only has a pass for the call.
+    // Cleanup needs the access code. Someone who joined by link has a pass for the call, which the
+    // server accepts for cleanup only while guest cleanup is on (testing). No retry later: the pass runs out.
     if (S.settings.code || location.hostname === 'localhost') { setStatus('Saved. Cleaning up and adding Finglish…'); polish(entry); }
+    else if (call && CALL.pass) { entry.guest = 1; setStatus('Saved. Cleaning up and adding Finglish…'); polish(entry, false, true); }
     else setStatus('Saved to History.');
   }
   render();
@@ -629,7 +631,7 @@ const englishOf = (l) => (l.lang === 'fa' ? l.tr : l.orig);
 // What Soniox first heard is kept in l.heard when a line changes. If this fails (no signal, app closed),
 // it is tried again the next time the app opens.
 const polishing = new Set();
-async function polish(entry, quiet) {
+async function polish(entry, quiet, guest) {
   if (polishing.has(entry.id)) return;
   polishing.add(entry.id);
   try {
@@ -659,7 +661,8 @@ async function polish(entry, quiet) {
     else if (!quiet) setStatus('Saved to History.');
     render();
   } catch (e) {
-    if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
+    if (guest) setStatus('Saved to History.');
+    else if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
   } finally { polishing.delete(entry.id); }
 }
 // After-call lesson: the cleanup scores each line 0-3 for how worth learning it is. The best few
@@ -681,7 +684,7 @@ function makeLesson(entry) {
 function polishMissed() {
   if (!S.settings.code && location.hostname !== 'localhost') return;
   const since = Date.now() - 3 * 864e5;
-  S.history.filter((h) => h.kind === 'live' && !h.polished && h.lines?.length && Date.parse(h.t) > since).slice(0, 5).forEach((h) => polish(h, true));
+  S.history.filter((h) => h.kind === 'live' && !h.polished && !h.guest && h.lines?.length && Date.parse(h.t) > since).slice(0, 5).forEach((h) => polish(h, true));
 }
 
 // "Oh." and "Mm-hmm." on their own add nothing. They stay saved; the setting only hides them.
