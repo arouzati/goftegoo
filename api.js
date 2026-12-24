@@ -258,6 +258,7 @@ async function finglish(request, env) {
 // ---------- cleanup of a finished live conversation ----------
 // Claude reads the whole conversation and, for each line: fixes clear mishearings, rejoins a sentence the
 // listener cut in two, redoes the translation with full context, and adds Finglish and English sounds.
+// It also adds a short cultural note where one helps (both languages) and scores each line for the after-call lesson.
 // Long conversations go in chunks of CHUNK lines, in parallel; each chunk still sees the whole conversation.
 const CHUNK = 30;
 const POLISH_SYSTEM = `You clean up a live speech-to-text transcript of a spoken conversation, usually an Iranian family or friends talking in Persian (Farsi) and English, often switching language mid-sentence.
@@ -268,7 +269,10 @@ You get the whole conversation, numbered, with speaker numbers when known, and a
 - "translation": the whole line, after your fixes, in the other language: natural spoken Tehrani Persian, or natural English. Be faithful. Say what the speaker said, with every person, object, place and number in it ("coffee table" is "میز جلومبلی", not "dinner table"). Do not add, drop or reinterpret meaning. Only idioms and taarof are translated by meaning instead of word for word. Ignore the "heard translation"; it is often wrong.
 - "finglish": the Persian side (the text if lang is fa, else the translation) in Latin letters the way Iranians actually text it (e.g. "salam, khoobi?"), not academic transliteration.
 - "sounds": the English side (the text if lang is en, else the translation) written in Persian letters the way it sounds, so a Persian speaker can say it (e.g. "How are you?" -> "هاو آر یو؟").
-- "drop": false, except: when a line is clearly the unfinished rest of the line just before it, by the same speaker, put the joined sentence in the earlier line's fields and give this line "drop": true with the other fields "". Never join lines from different speakers. The first line of the range is never dropped.`;
+- "note_en": usually "". Fill it only when a learner would miss something that the translation alone does not show: taarof (ritual offers and refusals, "ghorboonet beram", "befarmayid", "ghabel nadare"), an idiom or proverb, a kinship or respect word (khaleh vs ammeh, "jan", "mamanjan"), a religious or everyday set phrase ("inshallah", "khasteh nabashid", "salamati"), a line of poetry or a famous saying, or English slang or an idiom a Persian speaker would not get. One or two short sentences in plain English: what it really means and when people say it. Do not repeat the translation. For poetry, name the poet only if you are sure, and never swap in a different, better-known verse.
+- "note_fa": the same note in simple, everyday Persian, for a Persian speaker learning English. "" when note_en is "".
+- "learn": 0 to 3, how worth learning this line is for someone learning the other language. 3: a short, common, reusable line (greetings, feelings, family talk, taarof, everyday questions). 2: useful but more specific. 1: one-off details. 0: fillers, names only, broken or very long lines.
+- "drop": false, except: when a line is clearly the unfinished rest of the line just before it, by the same speaker, put the joined sentence in the earlier line's fields and give this line "drop": true, "learn": 0 and the other fields "". Never join lines from different speakers. The first line of the range is never dropped.`;
 
 async function polish(request, env) {
   const body = await request.json().catch(() => ({}));
@@ -282,17 +286,20 @@ async function polish(request, env) {
     // Rejoin a line that starts with "?" onto the one before, like the real cleanup does.
     return json({ lines: lines.map((l, i) => {
       const next = lines[i + 1], joinNext = next && /^\s*[?؟]/.test(next.orig);
-      if (i > 0 && /^\s*[?؟]/.test(l.orig)) return { text: '', lang: l.lang, translation: '', finglish: '', sounds: '', drop: true };
+      if (i > 0 && /^\s*[?؟]/.test(l.orig)) return { text: '', lang: l.lang, translation: '', finglish: '', sounds: '', note_en: '', note_fa: '', learn: 0, drop: true };
       const text = joinNext ? l.orig + next.orig.trim() : l.orig;
-      return { text, lang: l.lang, translation: l.tr || 'mock translation', finglish: l.lang === 'fa' ? 'finglish: ' + text.length : 'fing', sounds: 'صدا', drop: false };
+      const taarof = /قربون|ghorboon|befarma|بفرما/i.test(text);
+      return { text, lang: l.lang, translation: l.tr || 'mock translation', finglish: l.lang === 'fa' ? 'finglish: ' + text.length : 'fing', sounds: 'صدا',
+        note_en: taarof ? 'Taarof: a warm, ritual politeness. It is not meant literally.' : '', note_fa: taarof ? 'تعارف: ادب گرم و رسمی. معنی تحت‌اللفظی ندارد.' : '',
+        learn: text.length < 60 ? 3 - (i % 3) : 1, drop: false };
     }) });
   }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const transcript = lines.map((l, i) => `${i + 1}.${l.speaker ? ` [speaker ${l.speaker}]` : ''} (${l.lang}) ${l.orig}\n   heard translation: ${l.tr}`).join('\n');
   const item = {
     type: 'object',
-    properties: { text: { type: 'string' }, lang: { type: 'string', enum: ['fa', 'en'] }, translation: { type: 'string' }, finglish: { type: 'string' }, sounds: { type: 'string' }, drop: { type: 'boolean' } },
-    required: ['text', 'lang', 'translation', 'finglish', 'sounds', 'drop'], additionalProperties: false,
+    properties: { text: { type: 'string' }, lang: { type: 'string', enum: ['fa', 'en'] }, translation: { type: 'string' }, finglish: { type: 'string' }, sounds: { type: 'string' }, note_en: { type: 'string' }, note_fa: { type: 'string' }, learn: { type: 'integer' }, drop: { type: 'boolean' } },
+    required: ['text', 'lang', 'translation', 'finglish', 'sounds', 'note_en', 'note_fa', 'learn', 'drop'], additionalProperties: false,
   };
   const chunk = async (a, b) => {
     const msg = await client.beta.messages.create({
@@ -310,7 +317,8 @@ async function polish(request, env) {
     if (got.length !== b - a) throw new Error(`Cleanup returned ${got.length} lines for ${b - a}.`);
     return got.map((r, k) => ({
       text: String(r.text || ''), lang: r.lang === 'en' ? 'en' : 'fa', translation: String(r.translation || ''),
-      finglish: String(r.finglish || ''), sounds: String(r.sounds || ''), drop: k > 0 && r.drop === true,
+      finglish: String(r.finglish || ''), sounds: String(r.sounds || ''), note_en: String(r.note_en || ''), note_fa: String(r.note_fa || ''),
+      learn: Math.max(0, Math.min(3, Math.round(Number(r.learn) || 0))), drop: k > 0 && r.drop === true,
     }));
   };
   const ranges = [];
