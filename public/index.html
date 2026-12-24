@@ -442,14 +442,14 @@ function sonioxContext() {
 const entries = () => String(S.settings.names || '').split(/[,\n،]+/).map((x) => x.trim()).filter(Boolean);
 const names = () => entries().filter((x) => !/[=→]/.test(x)).slice(0, 100);
 const myWords = () => entries().map((x) => x.split(/\s*[=→]+\s*/)).filter((p) => p.length === 2 && p[0] && p[1]).map(([from, to]) => ({ from: from.slice(0, 60), to: to.slice(0, 60) })).slice(0, 50);
-async function startLive(zir = false, callStream = null) {
+async function startLive(zir = false, callStream = null, callCtx = null) {
   if (busy) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) { setStatus('This browser cannot do live mode. Try Safari on iPhone.', true); return; }
   setBusy(true, 'Connecting…');
   player.pause();
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
-    LIVE.ctx = new AC();                       // created inside the tap so iOS lets it run
+    LIVE.ctx = callCtx || new AC();            // created inside the tap so iOS lets it run; a call brings its own
     LIVE.zir = zir; LIVE.call = !!callStream;
     LIVE.stream = callStream ? callStream : zir ? await tabAudio() : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
     const { api_key, model } = await (await api('/api/live-key', {})).json();
@@ -609,8 +609,9 @@ function finishLive() {
     save();
     LIVE.entry = entry.id;
     // Cleanup needs the access code. Someone who joined by link only has a pass for the call.
-    if (S.settings.code || location.hostname === 'localhost') { setStatus('Saved. Cleaning up and adding Finglish…'); polish(entry); }
-    else setStatus('Saved to History.');
+    const note = call ? CALL.cutNote || '' : '';
+    if (S.settings.code || location.hostname === 'localhost') { setStatus('Saved. Cleaning up and adding Finglish…' + note); polish(entry); }
+    else setStatus('Saved to History.' + note);
   }
   render();
 }
@@ -646,7 +647,7 @@ async function polish(entry, quiet) {
     entry.polished = 1;
     save();
     if (LIVE.entry === entry.id && !LIVE.ws) LIVE.lines = kept.slice();
-    if (!quiet) setStatus('Saved to History.');
+    if (!quiet) setStatus('Saved to History.' + (entry.call ? CALL.cutNote || '' : ''));
     render();
   } catch (e) {
     if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
@@ -701,7 +702,7 @@ async function shareText(text) {
 // Audio goes phone to phone (WebRTC). A small room on our server passes setup messages and finished lines.
 // Each phone sends its own voice to Soniox, so each person's words are heard clearly, then shares the lines.
 // pass: from the caller's link, lets the person invited join this one call without the access code.
-const CALL = { on: false, code: '', role: '', sock: null, pc: null, audio: null, peer: false, theirOpen: null, lastPartial: 0, iceQ: [], invite: (new URLSearchParams(location.search).get('call') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), pass: (new URLSearchParams(location.search).get('p') || '').replace(/[^A-Za-z0-9._-]/g, '') };
+const CALL = { on: false, code: '', role: '', sock: null, pc: null, audio: null, stream: null, subs: null, cuts: [], started: 0, peer: false, theirOpen: null, lastPartial: 0, iceQ: [], invite: (new URLSearchParams(location.search).get('call') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), pass: (new URLSearchParams(location.search).get('p') || '').replace(/[^A-Za-z0-9._-]/g, '') };
 const callLink = (c) => `${location.origin}${location.pathname}?call=${c}${CALL.pass ? '&p=' + CALL.pass : ''}`;
 function newCode() {
   const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6));
@@ -729,8 +730,19 @@ async function startCall(code, role) {
   setBusy(true, role === 'caller' ? 'Starting call…' : 'Joining…');
   CALL.audio = CALL.audio || new Audio(); // made inside the tap so the phone lets it play
   CALL.audio.autoplay = true; CALL.audio.setAttribute('playsinline', '');
+  // Set up all the call's audio at once. Telling iOS up front that this is a call (record and play)
+  // stops it switching audio modes step by step, which played the mic on/off sound several times.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = AC ? new AC() : null; // made now, inside the tap, for the subtitles
+  Object.assign(CALL, { cuts: [], started: Date.now() });
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const stream = CALL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // Subtitles listen to their own copy of the mic, so the call's audio is left alone.
+    const subs = CALL.subs = stream.clone();
+    // Count each time the phone cuts the mic, to show after the call.
+    const cut = () => CALL.on && CALL.cuts.push(CALL.pc?.connectionState === 'connected' ? 'talk' : 'connect');
+    [...stream.getAudioTracks(), ...subs.getAudioTracks()].forEach((t) => t.addEventListener('mute', cut));
     if (role === 'caller') CALL.pass = (await (await api('/api/call-pass', { room: code })).json()).pass || '';
     const { iceServers } = await (await api('/api/ice', {})).json();
     const pc = CALL.pc = new RTCPeerConnection({ iceServers });
@@ -752,9 +764,10 @@ async function startCall(code, role) {
     });
     sock.onclose = () => { if (CALL.on) endCall(false, 'Call ended.'); };
     setBusy(false);
-    await startLive(false, stream);
+    await startLive(false, subs, ctx);
     render();
   } catch (e) {
+    try { ctx?.close(); } catch {}
     endCall(false); setBusy(false);
     if (role === 'callee') CALL.invite = code; // keep the invite so they can fix the code and tap Join again
     setStatus(e.message || 'Microphone blocked.', true); render();
@@ -790,8 +803,15 @@ function endCall(sendBye, msg) {
   try { CALL.sock?.close(); } catch {}
   CALL.pc = CALL.sock = null;
   if (CALL.audio) { try { CALL.audio.pause(); } catch {} CALL.audio.srcObject = null; }
+  [CALL.stream, CALL.subs].forEach((m) => m?.getTracks().forEach((t) => t.stop())); CALL.stream = CALL.subs = null;
   if (LIVE.ws) stopLive();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch {}
   if (location.search) history.replaceState(null, '', location.pathname);
+  // Test note: how often the phone cut the mic (the on/off sound), while connecting and while talking.
+  const n = CALL.cuts.length, nc = CALL.cuts.filter((x) => x === 'connect').length;
+  CALL.cutNote = CALL.started ? ` Mic cut ${n} time${n === 1 ? '' : 's'}${n ? ` (${nc} while connecting)` : ''}.` : '';
+  CALL.started = 0;
+  if (msg) msg += CALL.cutNote;
   if (msg) setStatus(msg);
   render();
 }
