@@ -206,6 +206,13 @@ footer{padding-bottom:10px}
   <div class="seg" id="fing"><button data-v="1">On</button><button data-v="0">Off</button></div>
   <label>Show how English sounds, in Persian letters (تلفظ)</label>
   <div class="seg" id="snd"><button data-v="1">On</button><button data-v="0">Off</button></div>
+  <label>I'm learning</label>
+  <div class="seg" id="lrn"><button data-v="fa">Persian</button><button data-v="en">انگلیسی (English)</button></div>
+  <label>Notes on what people really meant (taarof, idioms, sayings)</label>
+  <div class="seg" id="notes"><button data-v="1">On</button><button data-v="0">Off</button></div>
+  <label>After a conversation, add the best lines to Learn</label>
+  <div class="seg" id="lesson"><button data-v="1">On</button><button data-v="0">Off</button></div>
+  <p class="fine" style="margin-top:4px">Notes and lessons come with the cleanup after each conversation, in English if you're learning Persian and in Persian if you're learning English.</p>
   <label>Hide lines that are only “Oh” or “Mm-hmm”</label>
   <div class="seg" id="fill"><button data-v="1">Hide</button><button data-v="0">Show</button></div>
   <label>Names and my words</label>
@@ -224,7 +231,7 @@ const KEY = 'goftegoo.v1';
 const MIG = [
   (s) => { s.cards = []; return s; }, // ver 1 -> 2: saved lines to learn (flashcards)
 ];
-const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '', look: 'lapis', told: false }, history: [], cards: [] });
+const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '', look: 'lapis', told: false, notes: true, lesson: true }, history: [], cards: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -454,7 +461,7 @@ function askConsent(kind, go) {
     <p>${call ? 'On a call, it turns both voices into text and translates it, live. Each of you keeps the text on your own phone.' : 'It turns voices into text and translates it, so you can both read along. The text is saved on this phone.'} The audio isn't saved.</p>
     <p class="sub">${call ? 'The person you invite sees the same notice before they join.' : 'Next, hand the phone over so they can say okay too. They see a card in Persian.'}</p>
     <button class="yes">${call ? 'Got it, start the call' : 'Got it, now ask them'}</button>
-    <p class="fine">Voices go to Soniox to become text. Claude tidies the text afterwards. Nothing is kept on a Goftegoo server.</p>`,
+    <p class="fine">Voices go to Soniox to become text. Afterwards Claude tidies the text and adds notes and a short lesson. Nothing is kept on a Goftegoo server.</p>`,
   () => { S.settings.told = true; save(); call ? go() : theirs(); });
 }
 $('upload').onclick = () => $('file').click();
@@ -669,9 +676,11 @@ function finishLive() {
     S.history = S.history.slice(0, 300);
     save();
     LIVE.entry = entry.id;
-    // Cleanup needs the access code. Someone who joined by link only has a pass for the call.
+    // Cleanup needs the access code. Someone who joined by link has a pass for the call, which the
+    // server accepts for cleanup only while guest cleanup is on (testing). No retry later: the pass runs out.
     const note = call ? CALL.cutNote || '' : '';
     if (S.settings.code || location.hostname === 'localhost') { setStatus('Saved. Cleaning up and adding Finglish…' + note); polish(entry); }
+    else if (call && CALL.pass) { entry.guest = 1; setStatus('Saved. Cleaning up and adding Finglish…' + note); polish(entry, false, true); }
     else setStatus('Saved to History.' + note);
   }
   render();
@@ -684,7 +693,7 @@ const englishOf = (l) => (l.lang === 'fa' ? l.tr : l.orig);
 // What Soniox first heard is kept in l.heard when a line changes. If this fails (no signal, app closed),
 // it is tried again the next time the app opens.
 const polishing = new Set();
-async function polish(entry, quiet) {
+async function polish(entry, quiet, guest) {
   if (polishing.has(entry.id)) return;
   polishing.add(entry.id);
   try {
@@ -702,23 +711,43 @@ async function polish(entry, quiet) {
       if (r.lang === 'fa' || r.lang === 'en') l.lang = r.lang;
       if (r.translation) l.tr = r.translation;
       l.fing = r.finglish || ''; l.snd = r.sounds || '';
+      l.nEn = r.note_en || ''; l.nFa = r.note_fa || ''; l.lv = +r.learn || 0;
       kept.push(l);
     });
     entry.lines = kept;
     entry.polished = 1;
+    const added = S.settings.lesson && !entry.lesson ? makeLesson(entry) : 0;
     save();
     if (LIVE.entry === entry.id && !LIVE.ws) LIVE.lines = kept.slice();
-    if (!quiet) setStatus('Saved to History.' + (entry.call ? CALL.cutNote || '' : ''));
+    const note = entry.call ? CALL.cutNote || '' : '';
+    if (added) setStatus(`Saved. ${added} line${added > 1 ? 's' : ''} from this conversation added to Learn.` + note);
+    else if (!quiet) setStatus('Saved to History.' + note);
     render();
   } catch (e) {
-    if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
+    if (guest) setStatus('Saved to History.' + (entry.call ? CALL.cutNote || '' : ''));
+    else if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
   } finally { polishing.delete(entry.id); }
+}
+// After-call lesson: the cleanup scores each line 0-3 for how worth learning it is. The best few
+// (score 2+, short, not already saved) go into Learn, tagged with the conversation they came from.
+const LESSON = 5;
+function makeLesson(entry) {
+  const pick = entry.lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => (l.lv || 0) >= 2 && !isFiller(l) && persianOf(l) && englishOf(l) && persianOf(l).length <= 120 && !findCard(liveCard(l)))
+    .sort((a, b) => (b.l.lv - a.l.lv) || (a.i - b.i))
+    .slice(0, LESSON)
+    .sort((a, b) => b.i - a.i); // added to the front, so the conversation's first line ends up on top
+  const now = Date.now();
+  pick.forEach(({ l }, k) => S.cards.unshift({ id: now + k, t: new Date().toISOString(), ...liveCard(l), from: entry.id, box: 0, due: now }));
+  entry.lesson = pick.length || -1; // -1: looked, nothing worth adding
+  return pick.length;
 }
 // Retry conversations from the last 3 days that were never cleaned up.
 function polishMissed() {
   if (!S.settings.code && location.hostname !== 'localhost') return;
   const since = Date.now() - 3 * 864e5;
-  S.history.filter((h) => h.kind === 'live' && !h.polished && h.lines?.length && Date.parse(h.t) > since).slice(0, 5).forEach((h) => polish(h, true));
+  S.history.filter((h) => h.kind === 'live' && !h.polished && !h.guest && h.lines?.length && Date.parse(h.t) > since).slice(0, 5).forEach((h) => polish(h, true));
 }
 
 // "Oh." and "Mm-hmm." on their own add nothing. They stay saved; the setting only hides them.
@@ -728,6 +757,11 @@ const isFiller = (l) => {
   return w.length > 0 && w.length <= 3 && w.every((x) => FILLER.has(x));
 };
 const hideLine = (l) => S.settings.fillers && isFiller(l);
+// Cultural note ("what they really meant"), in the language of the person reading:
+// English if they're learning Persian, Persian if they're learning English.
+const noteOf = (l) => (S.settings.notes ? (S.settings.learn === 'en' ? l.nFa || '' : l.nEn || '') : '');
+const noteHTML = (txt, fa) => (txt ? `<div class="note" ${fa ? 'lang="fa" dir="rtl" style="text-align:right"' : 'dir="ltr" style="text-align:left"'}>${esc(txt)}</div>` : '');
+const lineNote = (l) => noteHTML(noteOf(l), S.settings.learn === 'en');
 // A Persian line with English in it: keep each English run left-to-right, so "عمو توبی، your nephew?" keeps its "?" in place.
 const bidi = (s) => String(s || '').split(/([A-Za-z][A-Za-z0-9'’-]*(?:[ ,.?!]+[A-Za-z0-9'’-]+)*[.?!,]*)/).map((x, i) => (i % 2 ? `<span dir="ltr">${esc(x)}</span>` : esc(x))).join('');
 const origHTML = (l) => (l.lang === 'fa' ? bidi(l.orig) : esc(l.orig));
@@ -746,12 +780,12 @@ function lineHTML(l, i, pending, pendT = LIVE.pendT, spk = false) {
   const trn = l.tr || pending ? `<div class="tr ${trFa ? 'fa' : 'eng'}" ${trFa ? 'lang="fa"' : ''}>${esc(l.tr)}${pending && pendT ? `<span class="pend">${esc(pendT)}</span>` : ''}${play}</div>` : '';
   const fing = l.fing && S.settings.finglish ? `<div class="tr fing"><span class="mk">${esc(l.fing)}</span></div>` : '';
   return `<div class="line ${side} ${pending ? 'pending' : ''}">${star}${l.who ? `<div class="who">${l.who === 'me' ? 'You' : 'Them'}</div>` : spkHTML(l, spk)}
-    ${fa ? orig : trn}${fing}${fa ? trn : orig}${snd}
+    ${fa ? orig : trn}${fing}${fa ? trn : orig}${snd}${pending ? '' : lineNote(l)}
   </div>`;
 }
 function liveText(lines) {
   return lines.map((l) => {
-    return [persianOf(l), l.fing, englishOf(l), S.settings.sounds && l.snd].filter(Boolean).join('\n');
+    return [persianOf(l), l.fing, englishOf(l), S.settings.sounds && l.snd, noteOf(l)].filter(Boolean).join('\n');
   }).join('\n\n');
 }
 async function shareText(text) {
@@ -777,7 +811,7 @@ function callStatus() {
 function callCardHTML() {
   if (CALL.on) return `<div class="invite"><b>${CALL.peer ? 'Connecting…' : 'Waiting for them to join'}</b>${CALL.role === 'caller' && !CALL.peer ? 'Send them the link. When they open it and tap Join, you can talk.<br><button class="go" data-invite="1">' + ic('invite') + ' Send link</button>' : ''}<div class="fine">Call code ${esc(CALL.code)}. Headphones stop your phone from hearing the other person twice.</div></div>`;
   // This card is the guest's consent: it says plainly what happens, and Join is their own tap.
-  return `<div class="invite ask"><b>You're invited to a call</b>Goftegoo writes down what you both say and translates it, live. Each of you keeps the text on your own phone. The audio isn't saved.<p class="fa"><strong>گفتگو حرف‌های هر دوتون رو می‌نویسه و همون لحظه ترجمه می‌کنه.</strong> متن روی گوشی هر کدومتون می‌مونه، صدا ذخیره نمی‌شه.</p><button class="yes" data-join="1">Sounds good, join <span class="ffa">· باشه، وصل شو</span></button><button class="share" data-decline="1">Not now</button><div class="fine">Voices go to Soniox to become text. Claude tidies the text afterwards. Nothing is kept on a Goftegoo server. Call code ${esc(CALL.invite)}${S.settings.code || CALL.pass ? '' : '. Join asks for the access code first.'}</div></div>`;
+  return `<div class="invite ask"><b>You're invited to a call</b>Goftegoo writes down what you both say and translates it, live. Each of you keeps the text on your own phone. The audio isn't saved.<p class="fa"><strong>گفتگو حرف‌های هر دوتون رو می‌نویسه و همون لحظه ترجمه می‌کنه.</strong> متن روی گوشی هر کدومتون می‌مونه، صدا ذخیره نمی‌شه.</p><button class="yes" data-join="1">Sounds good, join <span class="ffa">· باشه، وصل شو</span></button><button class="share" data-decline="1">Not now</button><div class="fine">Voices go to Soniox to become text. Afterwards Claude tidies the text and adds notes and a short lesson. Nothing is kept on a Goftegoo server. Call code ${esc(CALL.invite)}${S.settings.code || CALL.pass ? '' : '. Join asks for the access code first.'}</div></div>`;
 }
 // Joining needs the access code. Without it, open Settings first; Done then joins (still inside a tap, so the mic is allowed).
 function joinInvite() {
@@ -887,7 +921,7 @@ $('call').onclick = () => {
 // ---------- learn: saved lines as flashcards ----------
 // A card holds both sides of one line. Review spacing is a simple Leitner box: right answers wait longer.
 const DAY = 864e5, BOX_WAIT = [0, 1, 3, 7, 16, 35].map((d) => d * DAY);
-const liveCard = (l) => ({ fa: persianOf(l), fing: l.fing || '', en: englishOf(l), snd: l.snd || '', note: '' });
+const liveCard = (l) => ({ fa: persianOf(l), fing: l.fing || '', en: englishOf(l), snd: l.snd || '', note: l.nEn || '', noteFa: l.nFa || '' });
 const clipCard = (h) => ({ fa: h.persian, fing: h.finglish || '', en: h.english, snd: h.english_sound || '', note: h.note || '' });
 const cardKey = (c) => (c.fa || '').trim() + '|' + (c.en || '').trim();
 const findCard = (c) => S.cards.find((x) => cardKey(x) === cardKey(c));
@@ -921,7 +955,7 @@ function learnHTML() {
     const say = toFa ? 'fa' : 'en';
     card = `<div class="fine" style="text-align:center">${due.length} to review</div>
       <div class="fc" data-flip="1">${q}
-        ${reveal ? `<div class="a">${a} <button class="play" data-learn-say="${say}" style="margin-top:10px">${ic('play')}</button>${c.note ? `<div class="note" style="text-align:left">${esc(c.note)}</div>` : ''}</div>` : `<div class="sub" style="margin-top:22px">Say it out loud, then tap to check</div>`}
+        ${reveal ? `<div class="a">${a} <button class="play" data-learn-say="${say}" style="margin-top:10px">${ic('play')}</button>${S.settings.notes ? (toFa || !c.noteFa ? noteHTML(c.note, false) : noteHTML(c.noteFa, true)) : ''}</div>` : `<div class="sub" style="margin-top:22px">Say it out loud, then tap to check</div>`}
       </div>
       ${reveal ? `<div class="fbtns"><button data-grade="0">Again</button><button class="good" data-grade="1">Got it</button></div>` : ''}`;
   }
@@ -975,7 +1009,8 @@ function liveCardHTML(h) {
   const spk = speakers(h.lines);
   const when = new Date(h.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `<div class="card"><div class="meta"><span>${ic(h.call ? 'call' : h.zir ? 'zirnevis' : 'live')} ${when}</span><span>${h.call ? 'Call' : h.zir ? 'Zirnevis' : 'Conversation'} · ${h.lines.length} lines</span><span class="x" data-del="${h.id}">${ic('close')}</span></div>
-    ${h.lines.map((l, i) => hideLine(l) ? '' : `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${spkHTML(l, spk)}${origHTML(l)}${histPlay(h, i, l.lang === 'en' ? 'en' : 'fa')}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}${l.tr ? histPlay(h, i, l.lang === 'en' ? 'fa' : 'en') : ''}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}</div></div>`).join('')}
+    ${h.lines.map((l, i) => hideLine(l) ? '' : `<div class="row">${starHTML(liveCard(l), `data-learn-hist="${h.id}:${i}"`)}<div class="val ${l.lang === 'fa' ? 'fa' : ''}" ${l.lang === 'fa' ? 'lang="fa"' : ''} style="font-size:16px">${spkHTML(l, spk)}${origHTML(l)}${histPlay(h, i, l.lang === 'en' ? 'en' : 'fa')}${l.fing && S.settings.finglish ? `<div class="fing" style="font-size:13px;direction:ltr;text-align:left">${esc(l.fing)}</div>` : ''}<div class="${l.lang === 'fa' ? '' : 'fa'}" style="font-size:14px;color:var(--dim);direction:${l.lang === 'fa' ? 'ltr' : 'rtl'};text-align:${l.lang === 'fa' ? 'left' : 'right'}">${esc(l.tr)}${l.tr ? histPlay(h, i, l.lang === 'en' ? 'fa' : 'en') : ''}</div>${l.snd && S.settings.sounds ? `<div class="snd" style="font-size:13px">${esc(l.snd)}</div>` : ''}${lineNote(l)}</div></div>`).join('')}
+    ${h.lesson > 0 ? `<div class="fine" style="margin:6px 2px">${ic('star')} ${h.lesson} line${h.lesson > 1 ? 's' : ''} from this went to Learn</div>` : ''}
     <button class="share" data-share="${h.id}">Share as text</button></div>`;
 }
 function render() {
@@ -1065,9 +1100,10 @@ function seg(id, get, set) {
   const el = $(id);
   const paint = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === get()));
   el.onclick = (e) => { const b = e.target.closest('button'); if (b) { set(b.dataset.v); save(); paint(); render(); } };
-  paint();
+  paint(); PAINTS.push(paint);
 }
-function openSheet() { $('code').value = S.settings.code || ''; $('names').value = S.settings.names || ''; $('sheet').classList.add('on'); }
+const PAINTS = [];
+function openSheet() { PAINTS.forEach((p) => p()); $('code').value = S.settings.code || ''; $('names').value = S.settings.names || ''; $('sheet').classList.add('on'); }
 $('gear').onclick = openSheet;
 $('close').onclick = () => { S.settings.code = $('code').value.trim(); S.settings.names = $('names').value.trim().slice(0, 2000); save(); polishMissed(); $('sheet').classList.remove('on'); setStatus(''); if (CALL.invite && S.settings.code && !CALL.on) startCall(CALL.invite, 'callee'); };
 $('wipe').onclick = (e) => {
@@ -1079,6 +1115,9 @@ seg('style', () => S.settings.style, (v) => S.settings.style = v);
 seg('fing', () => S.settings.finglish ? '1' : '0', (v) => S.settings.finglish = v === '1');
 seg('snd', () => S.settings.sounds ? '1' : '0', (v) => S.settings.sounds = v === '1');
 seg('fill', () => S.settings.fillers ? '1' : '0', (v) => S.settings.fillers = v === '1');
+seg('lrn', () => (S.settings.learn === 'en' ? 'en' : 'fa'), (v) => { S.settings.learn = v; reveal = false; });
+seg('notes', () => S.settings.notes ? '1' : '0', (v) => S.settings.notes = v === '1');
+seg('lesson', () => S.settings.lesson ? '1' : '0', (v) => S.settings.lesson = v === '1');
 
 paintTab();
 polishMissed();

@@ -8,6 +8,7 @@ Persian <-> English transcribe and translate app. Owner: Amir Rouzati. He approv
 3. Protect saved data. localStorage key `goftegoo.v1`. Change its shape only by adding a step to the end of `MIG` in `public/index.html`.
 4. Bump `CACHE` in `public/sw.js` on every published change.
 5. Plain and direct. Ask Amir one thing at a time.
+6. Before the public launch, set `GUEST_CLEANUP = false` in `api.js`. Guests on a call get cleanup, notes and lessons only while testing (Amir, 2026-12-24).
 
 ## Layout
 - `public/index.html` — the whole app (HTML, CSS, JS).
