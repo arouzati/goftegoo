@@ -107,6 +107,23 @@ footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px
 .invite{background:var(--card);border-radius:16px;padding:22px 18px;margin-top:12vh;text-align:center}
 .invite b{display:block;font-size:19px;margin-bottom:8px}
 .invite .go{margin-top:16px;background:var(--acc2);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;cursor:pointer}
+/* Recording consent: a card before the mic turns on. One main button. */
+.cx{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-end;z-index:20}
+.cc{background:var(--card);color:var(--txt);width:100%;border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));border-top:2px solid var(--gold);max-height:calc(100% - env(safe-area-inset-top) - 24px);overflow-y:auto}
+.cc .step{font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--gold);font-weight:700;margin-bottom:6px}
+.cc h3{font-family:var(--title);font-size:23px;margin:0 0 8px;line-height:1.2}
+.cc p{margin:0 0 6px;font-size:16px;line-height:1.45}
+.cc .fa{font-size:18px;line-height:1.8}
+.cc .faH{font-size:24px;font-weight:600;margin:0 0 6px;line-height:1.6}
+.cc .sub{font-size:14px;color:var(--dim)}
+.cc .fine{font-size:12px;line-height:1.4;color:var(--dim);margin:12px 0 0}
+.cc .yes,.invite .yes{display:block;width:100%;margin-top:16px;background:var(--gold);color:#183480;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700;cursor:pointer}
+.cc .no{display:block;width:100%;margin-top:10px;background:none;border:0;color:var(--dim);font-size:14px;padding:6px;cursor:pointer}
+.ffa{font-family:var(--faFont)}
+.invite.ask{text-align:left;margin-top:5vh}
+.invite.ask b{font-family:var(--title);font-size:22px}
+.invite.ask .fa{font-size:17px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.invite.ask .share{display:block;margin:12px auto 0}
 .line > .star{position:absolute;top:6px;left:6px}
 .line.en > .star{left:auto;right:6px}
 .fc{background:var(--card);border-radius:16px;padding:22px 18px;margin:6px 0 14px;text-align:center;min-height:180px}
@@ -207,7 +224,7 @@ const KEY = 'goftegoo.v1';
 const MIG = [
   (s) => { s.cards = []; return s; }, // ver 1 -> 2: saved lines to learn (flashcards)
 ];
-const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '', look: 'lapis' }, history: [], cards: [] });
+const blank = () => ({ ver: MIG.length + 1, settings: { code: '', style: 'colloquial', finglish: true, sounds: true, learn: 'fa', fillers: true, names: '', look: 'lapis', told: false }, history: [], cards: [] });
 function load() {
   let s;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch { s = null; }
@@ -390,12 +407,56 @@ async function startRec() {
   }, 250);
 }
 $('mic').onclick = () => {
-  if (tab === 'live') return CALL.on ? endCall(true, 'Call ended.') : LIVE.ws ? stopLive() : startLive();
+  if (tab === 'live') return CALL.on ? endCall(true, 'Call ended.') : LIVE.ws ? stopLive() : askConsent('room', () => startLive());
   if (LIVE.ws) { setStatus('Stop the live conversation first.', true); return; }
   if (rec) return rec.stop();
   if (busy) return;
-  startRec();
+  askConsent('room', startRec);
 };
+
+// ---------- recording consent ----------
+// Illinois needs everyone's OK before a private conversation is recorded or written down.
+// In person: the owner reads a card once (settings.told), then the other person gets their own card,
+// in Persian, and taps it themselves. That card comes back for each new conversation, unless someone
+// agreed in the last 10 minutes. On a call, the owner's card comes once; the guest's invite is their card.
+// Each button runs go() inside its own tap, so the phone still lets the mic and audio start.
+const CONSENT = { at: 0 };
+const CONSENT_FRESH = 10 * 60 * 1000;
+const CONSENT_FA_NOTE = 'صدامون رو به متن تبدیل و ترجمه می‌کنه تا هر دو بخونیم. متن روی این گوشی می‌مونه، صدا ذخیره نمی‌شه.';
+function consentCard(html, onYes, onNo) {
+  const el = document.createElement('div');
+  el.className = 'cx';
+  el.innerHTML = `<div class="cc" role="dialog" aria-modal="true">${html}</div>`;
+  el.onclick = (e) => {
+    if (e.target.closest('.yes')) { el.remove(); onYes(); }
+    else if (e.target.closest('.no')) { el.remove(); onNo?.(); }
+  };
+  document.body.append(el);
+  el.querySelector('.yes').focus();
+}
+function askConsent(kind, go) {
+  if (busy) return;
+  const theirs = () => {
+    if (Date.now() - CONSENT.at < CONSENT_FRESH) return go();
+    consentCard(`<div class="step fa" style="letter-spacing:0">قدم ۲ از ۲ · برای شما</div>
+      <div class="faH fa">سلام! گفتگو حرف‌هامون رو می‌نویسه</div>
+      <p class="fa">${CONSENT_FA_NOTE} اشکالی نداره؟</p>
+      <p class="sub">Hi! Goftegoo writes down and translates what we say. The text stays on this phone, not the audio. Okay with you?</p>
+      <button class="yes"><span class="ffa">باشه، بریم</span> · Okay, let's go</button>
+      <button class="no"><span class="ffa">نه، ممنون</span> · No thanks</button>`,
+    () => { CONSENT.at = Date.now(); go(); },
+    () => setStatus('Okay. Nothing was recorded.'));
+  };
+  if (S.settings.told) return kind === 'call' ? go() : theirs();
+  const call = kind === 'call';
+  consentCard(`${call ? '' : '<div class="step">Step 1 of 2 · You</div>'}
+    <h3>Goftegoo writes down what you both say</h3>
+    <p>${call ? 'On a call, it turns both voices into text and translates it, live. Each of you keeps the text on your own phone.' : 'It turns voices into text and translates it, so you can both read along. The text is saved on this phone.'} The audio isn't saved.</p>
+    <p class="sub">${call ? 'The person you invite sees the same notice before they join.' : 'Next, hand the phone over so they can say okay too. They see a card in Persian.'}</p>
+    <button class="yes">${call ? 'Got it, start the call' : 'Got it, now ask them'}</button>
+    <p class="fine">Voices go to Soniox to become text. Claude tidies the text afterwards. Nothing is kept on a Goftegoo server.</p>`,
+  () => { S.settings.told = true; save(); call ? go() : theirs(); });
+}
 $('upload').onclick = () => $('file').click();
 $('zir').onclick = () => {
   if (LIVE.ws) { if (LIVE.zir) stopLive(); return; }
@@ -714,7 +775,8 @@ function callStatus() {
 }
 function callCardHTML() {
   if (CALL.on) return `<div class="invite"><b>${CALL.peer ? 'Connecting…' : 'Waiting for them to join'}</b>${CALL.role === 'caller' && !CALL.peer ? 'Send them the link. When they open it and tap Join, you can talk.<br><button class="go" data-invite="1">' + ic('invite') + ' Send link</button>' : ''}<div class="fine">Call code ${esc(CALL.code)}. Headphones stop your phone from hearing the other person twice.</div></div>`;
-  return `<div class="invite"><b>You're invited to a call</b>Talk in Persian or English. You both see what was said, with the translation underneath.<br><button class="go" data-join="1">Join call</button><br><button class="share" data-decline="1" style="margin-top:12px">Not now</button><div class="fine">Call code ${esc(CALL.invite)}${S.settings.code || CALL.pass ? '' : '. Join asks for the access code first.'}</div></div>`;
+  // This card is the guest's consent: it says plainly what happens, and Join is their own tap.
+  return `<div class="invite ask"><b>You're invited to a call</b>Goftegoo writes down what you both say and translates it, live. Each of you keeps the text on your own phone. The audio isn't saved.<p class="fa"><strong>گفتگو حرف‌های هر دوتون رو می‌نویسه و همون لحظه ترجمه می‌کنه.</strong> متن روی گوشی هر کدومتون می‌مونه، صدا ذخیره نمی‌شه.</p><button class="yes" data-join="1">Sounds good, join <span class="ffa">· باشه، وصل شو</span></button><button class="share" data-decline="1">Not now</button><div class="fine">Voices go to Soniox to become text. Claude tidies the text afterwards. Nothing is kept on a Goftegoo server. Call code ${esc(CALL.invite)}${S.settings.code || CALL.pass ? '' : '. Join asks for the access code first.'}</div></div>`;
 }
 // Joining needs the access code. Without it, open Settings first; Done then joins (still inside a tap, so the mic is allowed).
 function joinInvite() {
@@ -796,10 +858,10 @@ function endCall(sendBye, msg) {
   render();
 }
 $('call').onclick = () => {
-  if (CALL.on) { if (CALL.role === 'caller') shareText(`Join my Goftegoo call, with live Persian and English subtitles: ${callLink(CALL.code)}`); return; }
+  if (CALL.on) { if (CALL.role === 'caller') shareText(`Join my Goftegoo call. It writes down and translates what we both say, live, in Persian and English: ${callLink(CALL.code)}`); return; }
   if (LIVE.ws) { setStatus('Stop the live conversation first.', true); return; }
   if (CALL.invite) { joinInvite(); return; }
-  startCall(newCode(), 'caller');
+  askConsent('call', () => startCall(newCode(), 'caller'));
 };
 
 // ---------- learn: saved lines as flashcards ----------
@@ -927,7 +989,7 @@ function render() {
 $('main').addEventListener('click', (e) => {
   if (learnClick(e)) return;
   if (e.target.closest('[data-join]')) { joinInvite(); return; }
-  if (e.target.closest('[data-invite]')) { shareText(`Join my Goftegoo call, with live Persian and English subtitles: ${callLink(CALL.code)}`); return; }
+  if (e.target.closest('[data-invite]')) { shareText(`Join my Goftegoo call. It writes down and translates what we both say, live, in Persian and English: ${callLink(CALL.code)}`); return; }
   if (e.target.closest('[data-decline]')) { CALL.invite = ''; history.replaceState(null, '', location.pathname); render(); return; }
   const ln = e.target.closest('[data-line]');
   if (ln) { const l = LIVE.lines[+ln.dataset.line]; if (l) speak(l.tr, ln.dataset.lang); return; }
