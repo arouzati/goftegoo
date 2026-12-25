@@ -17,7 +17,9 @@ const wordsNote = (w) => (w.length ? `The user's own words. Always translate the
 
 // ---------- call pass ----------
 // The caller's link carries a pass, so the person they invite needs no access code.
-// A pass is signed with APP_CODE, names one call code, and runs out after PASS_HOURS.
+// A pass names one call code and runs out after PASS_HOURS. It is signed with a key the guest can't guess
+// (PASS_SECRET if set, else one made from the server's API keys), never with APP_CODE alone: a link holds the
+// call code, time and signature, so a pass signed with a short code would let anyone test codes on their own computer.
 // It opens only what joining needs: that call's room, /api/ice and /api/live-key.
 // GUEST_CLEANUP: while testing, a guest's pass also opens /api/polish, so the person invited gets the
 // cleanup, cultural notes and lesson after the call too (on Amir's Claude credit).
@@ -25,9 +27,16 @@ const wordsNote = (w) => (w.length ? `The user's own words. Always translate the
 const GUEST_CLEANUP = true;
 const PASS_HOURS = 3;
 const ROOM_RE = /^[A-Za-z0-9]{4,12}$/;
+async function passKey(env) {
+  const enc = new TextEncoder();
+  // The API keys are long and random, so a key made from them can't be guessed. APP_CODE is mixed in so
+  // a new access code also ends the passes already handed out. Changing a key ends them too (3 hours at most).
+  const raw = env.PASS_SECRET || ['goftegoo-pass-v2', env.SONIOX_API_KEY || '', env.ANTHROPIC_API_KEY || '', env.APP_CODE].join('\n');
+  return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode(raw)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+}
 async function sign(env, msg) {
   const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(env.APP_CODE), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await passKey(env);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
   return btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -38,7 +47,13 @@ async function makePass(env, room) {
 async function passOk(env, room, pass) {
   const [exp, sig] = String(pass || '').split('.');
   if (!ROOM_RE.test(room || '') || !/^\d+$/.test(exp || '') || !sig || Number(exp) < Date.now() / 1000) return false;
-  return sig === await sign(env, `call:${room.toUpperCase()}:${exp}`);
+  return same(sig, await sign(env, `call:${room.toUpperCase()}:${exp}`));
+}
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
 const codeOk = (env, request) => !env.APP_CODE || request.headers.get('x-app-code') === env.APP_CODE;
 const guestOk = (env, request) => passOk(env, request.headers.get('x-call-room'), request.headers.get('x-call-pass'));
