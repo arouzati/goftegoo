@@ -20,6 +20,7 @@ new_sqlite_classes = ["CallRoom"]
 #   SONIOX_API_KEY     Soniox: listening (live + clips) and read-aloud
 #   ANTHROPIC_API_KEY  Claude: translating clips
 #   APP_CODE           a short access code so only family can use your credits
+#   PASS_SECRET        optional: long random text that signs call invite links (without it, one is made from the API keys)
 #   TURN_KEY_ID, TURN_KEY_TOKEN  optional: Cloudflare Realtime TURN key, helps calls connect on mobile data
 # Optional plain vars to try other models without code changes:
 # [vars]
