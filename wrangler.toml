@@ -25,7 +25,7 @@ new_sqlite_classes = ["CallRoom"]
 # Optional plain vars to try other models without code changes:
 # [vars]
 # STT_MODEL = "stt-async-v6"
-# TEXT_MODEL = "claude-opus-5-5"   # or "claude-sonnet-5-5" to spend less
+# TEXT_MODEL = "claude-opus-5-6"
 # LIVE_MODEL = "stt-rt-v6"
 # TTS_MODEL = "tts-rt-v2"
 # TTS_VOICE = "Adrian"

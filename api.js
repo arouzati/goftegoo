@@ -206,7 +206,7 @@ async function translate(request, env) {
   }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const msg = await client.beta.messages.create({
-    model: env.TEXT_MODEL || 'claude-opus-5-5',
+    model: env.TEXT_MODEL || 'claude-opus-5-6',
     max_tokens: 16000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: TRANSLATION_SCHEMA } },
     // If the main model declines (rare), the API retries on a fallback model in the same call.
@@ -261,7 +261,7 @@ async function finglish(request, env) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const arr = { type: 'array', items: { type: 'string' } };
   const msg = await client.beta.messages.create({
-    model: env.TEXT_MODEL || 'claude-opus-5-5',
+    model: env.TEXT_MODEL || 'claude-opus-5-6',
     max_tokens: 16000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: {
       type: 'object', properties: { finglish: arr, sounds: arr }, required: ['finglish', 'sounds'], additionalProperties: false,
@@ -297,17 +297,23 @@ You get the whole conversation, numbered, with speaker numbers when known, and a
 - "learn": 0 to 3, how worth learning this line is for someone learning the other language. 3: a short, common, reusable line (greetings, feelings, family talk, taarof, everyday questions). 2: useful but more specific. 1: one-off details. 0: fillers, names only, broken or very long lines.
 - "drop": false, except: when a line is clearly the unfinished rest of the line just before it, by the same speaker, put the joined sentence in the earlier line's fields and give this line "drop": true, "learn": 0 and the other fields "". Never join lines from different speakers. The first line of the range is never dropped.`;
 
+// Longest conversation the cleanup reads. Lines past this stay as first heard.
+const POLISH_MAX = 1500;
 async function polish(request, env) {
   const body = await request.json().catch(() => ({}));
-  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 300).map((l) => ({
+  // The app sends "chunks": the starts of the CHUNK-line ranges it still needs. Each range succeeds or
+  // fails on its own, so a retry only pays for the ranges that failed. Without "chunks" (an app that
+  // has not updated yet), the old all-or-nothing reply, capped at 300 lines as before.
+  const byChunk = Array.isArray(body.chunks);
+  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, byChunk ? POLISH_MAX : 300).map((l) => ({
     lang: l && l.lang === 'en' ? 'en' : 'fa', orig: String((l && l.orig) || '').slice(0, 2000), tr: String((l && l.tr) || '').slice(0, 2000), speaker: String((l && l.speaker) || '').slice(0, 10),
   }));
   const names = (Array.isArray(body.names) ? body.names : []).slice(0, 100).map((n) => String(n).slice(0, 60)).filter(Boolean);
   const words = cleanWords(body.words);
-  if (!lines.length) return json({ lines: [] });
+  if (!lines.length) return json(byChunk ? { parts: [], failed: [] } : { lines: [] });
   if (env.MOCK) {
     // Rejoin a line that starts with "?" onto the one before, like the real cleanup does.
-    return json({ lines: lines.map((l, i) => {
+    const all = lines.map((l, i) => {
       const next = lines[i + 1], joinNext = next && /^\s*[?؟]/.test(next.orig);
       if (i > 0 && /^\s*[?؟]/.test(l.orig)) return { text: '', lang: l.lang, translation: '', finglish: '', sounds: '', note_en: '', note_fa: '', learn: 0, drop: true };
       const text = joinNext ? l.orig + next.orig.trim() : l.orig;
@@ -315,7 +321,12 @@ async function polish(request, env) {
       return { text, lang: l.lang, translation: l.tr || 'mock translation', finglish: l.lang === 'fa' ? 'finglish: ' + text.length : 'fing', sounds: 'صدا',
         note_en: taarof ? 'Taarof: a warm, ritual politeness. It is not meant literally.' : '', note_fa: taarof ? 'تعارف: ادب گرم و رسمی. معنی تحت‌اللفظی ندارد.' : '',
         learn: text.length < 60 ? 3 - (i % 3) : 1, drop: false };
-    }) });
+    });
+    if (!byChunk) return json({ lines: all });
+    // MOCK_FAIL=N: the range starting at line N fails, to test retries.
+    const fail = env.MOCK_FAIL === undefined ? -1 : Number(env.MOCK_FAIL);
+    const want = body.chunks.map(Number).filter((a) => a >= 0 && a < lines.length && a % CHUNK === 0);
+    return json({ parts: want.filter((a) => a !== fail).map((a) => ({ from: a, lines: all.slice(a, a + CHUNK) })), failed: want.filter((a) => a === fail) });
   }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const transcript = lines.map((l, i) => `${i + 1}.${l.speaker ? ` [speaker ${l.speaker}]` : ''} (${l.lang}) ${l.orig}\n   heard translation: ${l.tr}`).join('\n');
@@ -326,7 +337,7 @@ async function polish(request, env) {
   };
   const chunk = async (a, b) => {
     const msg = await client.beta.messages.create({
-      model: env.TEXT_MODEL || 'claude-opus-5-5',
+      model: env.TEXT_MODEL || 'claude-opus-5-6',
       max_tokens: 16000,
       output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', properties: { lines: { type: 'array', items: item } }, required: ['lines'], additionalProperties: false } } },
       betas: ['server-side-fallback-2026-07-01'],
@@ -334,6 +345,7 @@ async function polish(request, env) {
       system: POLISH_SYSTEM,
       messages: [{ role: 'user', content: `${wordsNote(words)}Names to expect: ${names.join(', ') || '(none)'}\n\nConversation:\n${transcript}\n\nReturn exactly ${b - a} entries, for lines ${a + 1} to ${b}.` }],
     });
+    if (msg.stop_reason !== 'end_turn') throw new Error(`Cleanup stopped: ${msg.stop_reason}.`);
     let out = {};
     try { out = JSON.parse(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join('') || '{}'); } catch {}
     const got = Array.isArray(out.lines) ? out.lines : [];
@@ -346,8 +358,16 @@ async function polish(request, env) {
   };
   const ranges = [];
   for (let a = 0; a < lines.length; a += CHUNK) ranges.push([a, Math.min(a + CHUNK, lines.length)]);
-  const parts = await Promise.all(ranges.map(([a, b]) => chunk(a, b)));
-  return json({ lines: parts.flat() });
+  if (!byChunk) return json({ lines: (await Promise.all(ranges.map(([a, b]) => chunk(a, b)))).flat() });
+  const want = new Set(body.chunks.map(Number));
+  const todo = ranges.filter(([a]) => want.has(a));
+  const done = await Promise.allSettled(todo.map(([a, b]) => chunk(a, b)));
+  const parts = [], failed = [];
+  done.forEach((d, k) => {
+    if (d.status === 'fulfilled') parts.push({ from: todo[k][0], lines: d.value });
+    else { failed.push(todo[k][0]); console.log('cleanup range failed', todo[k][0], String(d.reason?.message || d.reason).slice(0, 200)); }
+  });
+  return json({ parts, failed });
 }
 
 // ---------- live conversation: short-lived Soniox key ----------
