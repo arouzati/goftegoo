@@ -11,7 +11,7 @@ import { handleApi, iceServers, roomCheck } from './api.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
-const env = { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, SONIOX_API_KEY: process.env.SONIOX_API_KEY, LIVE_MODEL: process.env.LIVE_MODEL, APP_CODE: process.env.APP_CODE, MOCK: process.env.MOCK, STT_MODEL: process.env.STT_MODEL, TEXT_MODEL: process.env.TEXT_MODEL, TTS_MODEL: process.env.TTS_MODEL, TTS_VOICE: process.env.TTS_VOICE, TURN_KEY_ID: process.env.TURN_KEY_ID, TURN_KEY_TOKEN: process.env.TURN_KEY_TOKEN };
+const env = { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, SONIOX_API_KEY: process.env.SONIOX_API_KEY, LIVE_MODEL: process.env.LIVE_MODEL, APP_CODE: process.env.APP_CODE, MOCK: process.env.MOCK, STT_MODEL: process.env.STT_MODEL, TEXT_MODEL: process.env.TEXT_MODEL, TTS_MODEL: process.env.TTS_MODEL, TTS_VOICE: process.env.TTS_VOICE, TURN_KEY_ID: process.env.TURN_KEY_ID, TURN_KEY_TOKEN: process.env.TURN_KEY_TOKEN, PASS_SECRET: process.env.PASS_SECRET };
 const port = Number(process.env.PORT || 8787);
 
 const server = http.createServer(async (req, res) => {
