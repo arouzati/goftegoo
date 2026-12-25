@@ -690,22 +690,47 @@ const persianOf = (l) => (l.lang === 'fa' ? l.orig : l.tr);
 const englishOf = (l) => (l.lang === 'fa' ? l.tr : l.orig);
 // After a conversation, Claude reads the whole thing once: fixes clear mishearings, rejoins lines the
 // listener cut in two, redoes each translation with the full context, and adds Finglish and English sounds.
-// What Soniox first heard is kept in l.heard when a line changes. If this fails (no signal, app closed),
-// it is tried again the next time the app opens.
+// What Soniox first heard is kept in l.heard when a line changes. The cleanup works in ranges of
+// POLISH_CHUNK lines, and each finished range is saved in entry.part, so if some fail (no signal, app
+// closed) only those are asked for again, the next time the app opens. Every attempt costs money, so
+// after POLISH_TRIES attempts it stops and keeps whatever was cleaned. Lines past POLISH_MAX stay as heard.
+const POLISH_CHUNK = 30, POLISH_MAX = 1500, POLISH_TRIES = 3;
 const polishing = new Set();
 async function polish(entry, quiet, guest) {
   if (polishing.has(entry.id)) return;
   polishing.add(entry.id);
   try {
-    const out = await (await api('/api/polish', { names: names(), words: myWords(), lines: entry.lines.map((l) => ({ lang: l.lang, orig: l.orig, tr: l.tr, speaker: l.speaker || l.who || '' })) })).json();
-    const res = Array.isArray(out.lines) ? out.lines : [];
-    if (res.length !== entry.lines.length) throw new Error('mismatch');
+    const n = Math.min(entry.lines.length, POLISH_MAX);
+    if (!entry.part || entry.part.n !== entry.lines.length) entry.part = { n: entry.lines.length, r: {} };
+    const done = entry.part.r, need = [];
+    for (let a = 0; a < n; a += POLISH_CHUNK) if (!done[a]) need.push(a);
+    if (need.length) {
+      // Counted before sending: a request cut off on the way back is still paid for.
+      entry.tries = (entry.tries || 0) + 1;
+      save();
+      try {
+        const out = await (await api('/api/polish', { chunks: need, names: names(), words: myWords(), lines: entry.lines.slice(0, n).map((l) => ({ lang: l.lang, orig: l.orig, tr: l.tr, speaker: l.speaker || l.who || '' })) })).json();
+        (Array.isArray(out.parts) ? out.parts : []).forEach((p) => {
+          if (need.includes(p.from) && Array.isArray(p.lines) && p.lines.length === Math.min(POLISH_CHUNK, n - p.from)) done[p.from] = p.lines;
+        });
+      } catch (e) {}
+      save();
+    }
+    const missing = need.filter((a) => !done[a]).length;
+    // Try again next open, unless this was a guest (their pass runs out) or the tries are used up.
+    if (missing && !guest && entry.tries < POLISH_TRIES) {
+      if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
+      return;
+    }
+    const res = [];
+    Object.keys(done).forEach((a) => done[a].forEach((r, k) => { res[+a + k] = r; }));
     const kept = [];
     entry.lines.forEach((l, i) => {
-      const r = res[i] || {};
+      const r = res[i];
+      if (!r) { kept.push(l); return; }
       // Joined onto the line before. Only if that line really grew, so no words are lost.
       const prev = kept[kept.length - 1];
-      if (r.drop && prev && String(res[i - 1]?.text || '').length >= 0.6 * ((prev.heard || prev.orig).length + l.orig.length)) { prev.heard = (prev.heard || prev.orig) + ' ' + l.orig; return; }
+      if (r.drop && prev && res[i - 1] && String(res[i - 1].text || '').length >= 0.6 * ((prev.heard || prev.orig).length + l.orig.length)) { prev.heard = (prev.heard || prev.orig) + ' ' + l.orig; return; }
       const text = String(r.text || '').trim();
       if (text && text !== l.orig) { if (!l.heard) l.heard = l.orig; l.orig = text; }
       if (r.lang === 'fa' || r.lang === 'en') l.lang = r.lang;
@@ -716,16 +741,16 @@ async function polish(entry, quiet, guest) {
     });
     entry.lines = kept;
     entry.polished = 1;
-    const added = S.settings.lesson && !entry.lesson ? makeLesson(entry) : 0;
+    if (missing) entry.cleanPart = 1; // gave up on some ranges; the rest stay as first heard
+    delete entry.part; delete entry.tries;
+    const added = S.settings.lesson && !entry.lesson && res.length ? makeLesson(entry) : 0;
     save();
     if (LIVE.entry === entry.id && !LIVE.ws) LIVE.lines = kept.slice();
     const note = entry.call ? CALL.cutNote || '' : '';
-    if (added) setStatus(`Saved. ${added} line${added > 1 ? 's' : ''} from this conversation added to Learn.` + note);
+    if (missing && !guest && !quiet) setStatus('Saved. Cleanup could not finish part of this conversation, so those lines stay as first heard.' + note, true);
+    else if (added) setStatus(`Saved. ${added} line${added > 1 ? 's' : ''} from this conversation added to Learn.` + note);
     else if (!quiet) setStatus('Saved to History.' + note);
     render();
-  } catch (e) {
-    if (guest) setStatus('Saved to History.' + (entry.call ? CALL.cutNote || '' : ''));
-    else if (!quiet) setStatus('Saved. Cleanup will try again next time you open the app.', true);
   } finally { polishing.delete(entry.id); }
 }
 // After-call lesson: the cleanup scores each line 0-3 for how worth learning it is. The best few

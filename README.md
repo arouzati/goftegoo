@@ -18,7 +18,7 @@ Prototype. Not public yet.
 |---|---|---|
 | Live conversation (listen + translate together) | Soniox `stt-rt-v6` | One stream, fast, two-way Persian ↔ English. |
 | Listening to clips | Soniox `stt-async-v6` | Same engine family as Live. File is deleted right after. |
-| Translating clips (Finglish, tone, notes) | Claude `claude-opus-5-5` | Best at nuance. Can drop to `claude-sonnet-5-5` with `TEXT_MODEL`. |
+| Translating clips (Finglish, tone, notes) | Claude `claude-opus-5-6` | Best at nuance. Also cleans up live conversations afterward. `TEXT_MODEL` overrides it. |
 | Reading lines out loud | Soniox `tts-rt-v2` | Speaks Persian. Claude has no voice. |
 
 All keys stay on the server (a Cloudflare Worker). The phone gets a one-use Soniox key that expires in 60 seconds. Claude translation uses the API's automatic fallback if the main model declines a request.
