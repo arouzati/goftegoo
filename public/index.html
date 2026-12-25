@@ -424,8 +424,10 @@ $('mic').onclick = () => {
 // ---------- recording consent ----------
 // Illinois needs everyone's OK before a private conversation is recorded or written down.
 // In person: the owner reads a card once (settings.told), then the other person gets their own card,
-// in Persian, and taps it themselves. That card comes back for each new conversation, unless someone
-// agreed in the last 10 minutes. On a call, the owner's card comes once; the guest's invite is their card.
+// in Persian, and taps it themselves. That card comes back for each new conversation. If someone agreed
+// in the last 10 minutes, the owner first gets a quick "same person?" check, so a new person is never
+// skipped but the same people aren't asked again after a short pause. On a call, the owner's card comes
+// once; the guest's invite is their card.
 // Each button runs go() inside its own tap, so the phone still lets the mic and audio start.
 const CONSENT = { at: 0 };
 const CONSENT_FRESH = 10 * 60 * 1000;
@@ -443,9 +445,7 @@ function consentCard(html, onYes, onNo) {
 }
 function askConsent(kind, go) {
   if (busy) return;
-  const theirs = () => {
-    if (Date.now() - CONSENT.at < CONSENT_FRESH) return go();
-    consentCard(`<div class="step fa" style="letter-spacing:0">قدم ۲ از ۲ · برای شما</div>
+  const ask = () => consentCard(`<div class="step fa" style="letter-spacing:0">قدم ۲ از ۲ · برای شما</div>
       <div class="faH fa">سلام! گفتگو حرف‌هامون رو می‌نویسه</div>
       <p class="fa">${CONSENT_FA_NOTE} اشکالی نداره؟</p>
       <p class="sub">Hi! Goftegoo writes down and translates what we say. The text stays on this phone, not the audio. Okay with you?</p>
@@ -453,6 +453,14 @@ function askConsent(kind, go) {
       <button class="no"><span class="ffa">نه، ممنون</span> · No thanks</button>`,
     () => { CONSENT.at = Date.now(); go(); },
     () => setStatus('Okay. Nothing was recorded.'));
+  const theirs = () => {
+    if (Date.now() - CONSENT.at >= CONSENT_FRESH) return ask();
+    consentCard(`<h3>Same person as before?</h3>
+      <p>They said okay a few minutes ago. If someone new is talking, they need to say okay too.</p>
+      <button class="yes">Same person, keep going</button>
+      <button class="no">Someone new, ask them</button>`,
+    () => { CONSENT.at = Date.now(); go(); },
+    ask);
   };
   if (S.settings.told) return kind === 'call' ? go() : theirs();
   const call = kind === 'call';
